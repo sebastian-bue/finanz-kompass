@@ -13,25 +13,23 @@
     <!-- Header -->
     <header class="header">
       <div class="brand">
-        <div class="logo">FQ</div>
+        <div class="logo">FK</div>
         <div>
-          <h1>Finanz-Kompass Quant</h1>
-          <p>Monte-Carlo (GBM &amp; Student-t) · 2-Asset-Markowitz · FIFO &amp; Vorabpauschale (§§ 18, 20 InvStG)</p>
+          <h1>Finanz-Kompass</h1>
+          <p>Profi / Quant-Modus · Monte-Carlo, Fat Tails &amp; InvStG</p>
         </div>
       </div>
 
       <div class="actions">
+        <div class="mode-switch">
+          <a href="einfach.html">Einfach</a>
+          <a href="index.html" class="active">Profi / Quant</a>
+        </div>
         <div class="segmented">
           <button id="btn-real" type="button" class="active">Kaufkraft heute</button>
           <button id="btn-nominal" type="button">Nominal (€)</button>
         </div>
-        <button id="btn-snapshot" type="button" class="btn">
-          <span id="snapshot-dot" class="dot" style="margin-top:0;background:var(--muted)"></span>
-          <span id="snapshot-label">Vergleich merken</span>
-        </button>
-        <button id="btn-reseed" type="button" class="btn">Neu würfeln</button>
         <button id="btn-theme" type="button" class="btn" title="Hell/Dunkel umschalten">Theme</button>
-        <button id="btn-export" type="button" class="btn btn-primary">CSV-Export</button>
       </div>
     </header>
 
@@ -83,16 +81,24 @@
     <section class="card card-pad">
       <div class="chart-header">
         <div>
-          <h2>Monte-Carlo Vermögenspfade (1.000 Echtzeit-Simulationen)</h2>
+          <h2>Vermögensverlauf (1.000 Monte-Carlo-Simulationen)</h2>
           <p id="model-subtitle">Student-t (ν = 5, Fat Tails) · Jährliches Rebalancing</p>
         </div>
-        <div class="legend">
-          <span class="legend-item"><span class="swatch-line" style="background:var(--c1)"></span>Median (P50)</span>
-          <span class="legend-item"><span class="swatch-box" style="background:var(--c1);opacity:0.35"></span>P25–P75</span>
-          <span class="legend-item"><span class="swatch-box" style="background:var(--c1);opacity:0.15"></span>P10–P90</span>
-          <span class="legend-item"><span class="swatch-dash" style="border-color:var(--c3)"></span>Einzahlungen</span>
-          <span id="legend-snapshot" class="legend-item hidden"><span class="swatch-dash" style="border-color:var(--c4)"></span>Vergleich</span>
+        <div class="actions">
+          <button id="btn-snapshot" type="button" class="btn">
+            <span id="snapshot-dot" class="dot" style="margin-top:0;background:var(--muted)"></span>
+            <span id="snapshot-label">Vergleich merken</span>
+          </button>
+          <button id="btn-reseed" type="button" class="btn">Neu würfeln</button>
+          <button id="btn-export" type="button" class="btn btn-primary">CSV-Export</button>
         </div>
+      </div>
+      <div class="legend" style="margin-bottom:10px;">
+        <span class="legend-item"><span class="swatch-line" style="background:var(--c1)"></span>Median (P50)</span>
+        <span class="legend-item"><span class="swatch-box" style="background:var(--c1);opacity:0.35"></span>P25–P75</span>
+        <span class="legend-item"><span class="swatch-box" style="background:var(--c1);opacity:0.15"></span>P10–P90</span>
+        <span class="legend-item"><span class="swatch-dash" style="border-color:var(--c3)"></span>Einzahlungen</span>
+        <span id="legend-snapshot" class="legend-item hidden"><span class="swatch-dash" style="border-color:var(--c4)"></span>Vergleich</span>
       </div>
       <div class="chart-wrap">
         <canvas id="fan-chart"></canvas>

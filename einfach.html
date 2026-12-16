@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finanz-Kompass Einfach — Realistisch sehen, was am Ende rauskommt</title>
+  <meta name="description" content="Schritt-für-Schritt Finanzrechner ohne Fachchinesisch: Realistisch sehen, was nach Inflation, Steuern und Börsenschwankungen wirklich rauskommt." />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .simple-wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .mode-switch {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--accent);
+      border: 1px solid var(--border);
+    }
+    .mode-switch a {
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--muted);
+    }
+    .mode-switch a.active {
+      background: var(--card);
+      color: var(--fg);
+      box-shadow: var(--shadow);
+    }
+    .progress-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .prog-step {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .prog-line {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--border);
+      transition: background 0.2s;
+    }
+    .prog-step.done .prog-line,
+    .prog-step.active .prog-line {
+      background: var(--primary);
+    }
+    .prog-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .prog-step.active .prog-label {
+      color: var(--fg);
+      font-weight: 600;
+    }
+    .step-card {
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .step-title {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+    .step-sub {
+      margin: 6px 0 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .big-input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .big-val-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .big-val-row label {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .big-val {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    .risk-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    @media (min-width: 640px) {
+      .risk-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    .risk-card {
+      text-align: left;
+      padding: 16px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .risk-card:hover { border-color: var(--muted); }
+    .risk-card.selected {
+      border-color: var(--primary);
+      background: var(--card);
+    }
+    .risk-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--primary);
+      width: fit-content;
+    }
+    .nav-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .btn-lg {
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      border-radius: 10px;
+    }
+    .hero-result {
+      text-align: center;
+      padding: 24px 16px;
+      border-radius: 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .hero-number {
+      font-size: 38px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--primary);
+      margin: 6px 0;
+    }
+    .scenario-3 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 600px) {
+      .scenario-3 { grid-template-columns: repeat(3, 1fr); }
+    }
+    .scen-box {
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .scen-box .val {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 4px 0 2px;
+    }
+    .bar-track {
+      height: 14px;
+      border-radius: 999px;
+      background: var(--border);
+      overflow: hidden;
+      display: flex;
+    }
+    .bar-own { background: var(--c3); height: 100%; }
+    .bar-gain { background: var(--c2); height: 100%; }
+    details.explain {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 13px;
+    }
+    details.explain summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="simple-wrap">
+
+    <!-- Clean Minimal Header -->
+    <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+      <div class="brand">
+        <div class="logo">FK</div>
+        <div>
+          <h1 style="margin:0;font-size:17px;">Finanz-Kompass</h1>
+          <p style="margin:0;font-size:12px;color:var(--muted);">Einfach &amp; realistisch erklärt</p>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="mode-switch">
+          <a href="einfach.html" class="active">Einfach</a>
+          <a href="index.html">Profi / Quant</a>
+        </div>
+        <button id="btn-theme" type="button" class="btn">Theme</button>
+      </div>
+    </header>
+
+    <!-- Step Progress Bar -->
+    <nav class="progress-bar" aria-label="Fortschritt">
+      <div class="prog-step active" data-goto="1">
+        <div class="prog-line"></div>
+        <span class="prog-label">1. Zeit</span>
+      </div>
+      <div class="prog-step" data-goto="2">
+        <div class="prog-line"></div>
+        <span class="prog-label">2. Sparen</span>
+      </div>
+      <div class="prog-step" data-goto="3">
+        <div class="prog-line"></div>
+        <span class="prog-label">3. Anlage</span>
+      </div>
+      <div class="prog-step" data-goto="4">
+        <div class="prog-line"></div>
+        <span class="prog-label">4. Ergebnis</span>
+      </div>
+    </nav>
+
+    <!-- STEP 1: Alter & Ziel -->
+    <section id="step-1" class="card step-card">
+      <div>
+        <h2 class="step-title">Wie viel Zeit hat dein Geld?</h2>
+        <p class="step-sub">Je länger dein Geld arbeiten kann, desto stärker wirkt der Zinseszins.</p>
+      </div>
+
+      <div class="big-input-group">
+        <div class="big-val-row">
+          <label for="s-age">Wie alt bist du heute?</label>
+          <span id="v-age" class="big-val tabular">25 Jahre</span>
+        </div>
+        <input id="s-age" type="range" min="18" max="60" step="1" value="25" />
+      </div>
+
+      <div class="big-input-group">
+        <div class="big-val-row">
+          <label for="s-retire">Mit welchem Alter möchtest du das Geld nutzen?</label>
+          <span id="v-retire" class="big-val tabular">65 Jahre</span>
+        </div>
+        <input id="s-retire" type="range" min="35" max="72" step="1" value="65" />
+        <span id="v-years" class="muted" style="font-size:13px;">Das sind 40 Jahre Ansparzeit.</span>
+      </div>
+
+      <div class="nav-row">
+        <span class="muted" style="font-size:12px;">Schritt 1 von 3</span>
+        <button type="button" class="btn btn-primary btn-lg" data-next="2">Weiter →</button>
+      </div>
+    </section>
+
+    <!-- STEP 2: Startgeld & Sparrate -->
+    <section id="step-2" class="card step-card hidden">
+      <div>
+        <h2 class="step-title">Wie viel kannst du zurücklegen?</h2>
+        <p class="step-sub">Keine Sorge — auch kleine Beträge wachsen über Jahrzehnte enorm. Starte einfach mit realistischen Zahlen.</p>
+      </div>
+
+      <div class="big-input-group">
+        <div class="big-val-row">
+          <label for="s-start">Hast du schon Startgeld zum Anlegen?</label>
+          <span id="v-start" class="big-val tabular">2.500 €</span>
+        </div>
+        <input id="s-start" type="range" min="0" max="100000" step="500" value="2500" />
+        <span class="muted" style="font-size:12px;">Wichtig: Behalte 3 Monatsausgaben als Notgroschen auf dem Tagesgeldkonto und lege nur den Rest an.</span>
+      </div>
+
+      <div class="big-input-group">
+        <div class="big-val-row">
+          <label for="s-monthly">Wie viel möchtest du jeden Monat sparen?</label>
+          <span id="v-monthly" class="big-val tabular">300 € / Monat</span>
+        </div>
+        <input id="s-monthly" type="range" min="25" max="2500" step="25" value="300" />
+      </div>
+
+      <div class="nav-row">
+        <button type="button" class="btn btn-lg" data-next="1">← Zurück</button>
+        <button type="button" class="btn btn-primary btn-lg" data-next="3">Weiter →</button>
+      </div>
+    </section>
+
+    <!-- STEP 3: Anlagestil -->
+    <section id="step-3" class="card step-card hidden">
+      <div>
+        <h2 class="step-title">Wie möchtest du dein Geld anlegen?</h2>
+        <p class="step-sub">Mehr Rendite bedeutet zwischendurch stärkere Schwankungen. Wähle, womit du ruhig schlafen kannst.</p>
+      </div>
+
+      <div class="risk-grid">
+        <button type="button" class="risk-card" data-profile="safe">
+          <span style="font-size:22px;">🛡️</span>
+          <strong>Sehr sicher</strong>
+          <span class="muted" style="font-size:12px;">Tagesgeld &amp; sichere Anleihen. Kaum Schwankungen, wächst aber kaum schneller als die Inflation.</span>
+          <span class="risk-badge">ca. 3 % / Jahr</span>
+        </button>
+
+        <button type="button" class="risk-card" data-profile="balanced">
+          <span style="font-size:22px;">⚖️</span>
+          <strong>Ausgewogen</strong>
+          <span class="muted" style="font-size:12px;">60 % Welt-ETF + 40 % sicherer Baustein. Guter Mittelweg aus Wachstum und Ruhe.</span>
+          <span class="risk-badge">ca. 5,8 % / Jahr</span>
+        </button>
+
+        <button type="button" class="risk-card selected" data-profile="growth">
+          <span style="font-size:22px;">🚀</span>
+          <strong>Langfristig wachsen</strong>
+          <span class="muted" style="font-size:12px;">Breit gestreuter Welt-ETF (z. B. MSCI World). Schwankt mal −30 %, historisch am stärksten.</span>
+          <span class="risk-badge">Empfohlen ab 10+ J. · ca. 7,5 %</span>
+        </button>
+      </div>
+
+      <div class="nav-row">
+        <button type="button" class="btn btn-lg" data-next="2">← Zurück</button>
+        <button type="button" class="btn btn-primary btn-lg" data-next="4">Ergebnis berechnen →</button>
+      </div>
+    </section>
+
+    <!-- STEP 4: Ergebnis -->
+    <section id="step-4" class="card step-card hidden">
+      <div>
+        <h2 class="step-title">Dein realistisches Ergebnis</h2>
+        <p class="step-sub">Alle Zahlen sind schon um <strong>Inflation (2,2 %)</strong> und <strong>deutsche Steuern</strong> bereinigt — du siehst also echte <strong>heutige Kaufkraft</strong>.</p>
+      </div>
+
+      <!-- Hero Summary -->
+      <div class="hero-result">
+        <div id="res-headline" class="muted" style="font-size:13px;">Mit 65 Jahren hast du realistischerweise rund</div>
+        <div id="res-median" class="hero-number tabular">—</div>
+        <div id="res-monthly-rent" style="font-size:15px;font-weight:600;color:var(--success);">—</div>
+        <div class="muted" style="font-size:12px;margin-top:4px;">als monatliche Zusatzrente (konservative 3,5-%-Regel, inflationsbereinigt)</div>
+      </div>
+
+      <!-- 3 Simple Scenarios -->
+      <div class="scenario-3">
+        <div class="scen-box">
+          <div style="font-size:12px;color:var(--muted);">🌧️ Wenn es schlecht läuft</div>
+          <div id="res-bad" class="val tabular">—</div>
+          <div class="muted" style="font-size:12px;">Pech an der Börse (untere 10 %)</div>
+        </div>
+        <div class="scen-box" style="border-color:var(--primary);">
+          <div style="font-size:12px;color:var(--primary);font-weight:600;">☀️ Realistischer Schnitt</div>
+          <div id="res-mid" class="val tabular">—</div>
+          <div class="muted" style="font-size:12px;">Typischer Verlauf (Median)</div>
+        </div>
+        <div class="scen-box">
+          <div style="font-size:12px;color:var(--muted);">🌟 Wenn es gut läuft</div>
+          <div id="res-good" class="val tabular">—</div>
+          <div class="muted" style="font-size:12px;">Starke Börsenjahre (obere 10 %)</div>
+        </div>
+      </div>
+
+      <!-- Own money vs Compounding visual bar -->
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;font-size:13px;">
+          <span><strong style="color:var(--c3);">■</strong> Selbst eingezahlt: <strong id="res-own" class="tabular">—</strong></span>
+          <span><strong style="color:var(--c2);">■</strong> Geschenkter Zinseszins: <strong id="res-gain" class="tabular">—</strong></span>
+        </div>
+        <div class="bar-track">
+          <div id="bar-own" class="bar-own" style="width:40%"></div>
+          <div id="bar-gain" class="bar-gain" style="width:60%"></div>
+        </div>
+      </div>
+
+      <!-- Clean Minimal Chart -->
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;">
+          <strong>So wächst dein Vermögen über die Jahre</strong>
+          <span class="muted">Blau = realistischer Verlauf · Gestrichelt = selbst eingezahlt</span>
+        </div>
+        <div style="width:100%;height:220px;">
+          <canvas id="simple-chart" style="width:100%;height:100%;display:block;"></canvas>
+        </div>
+      </div>
+
+      <!-- Live What-if Slider -->
+      <div style="padding:16px;border-radius:12px;border:1px solid var(--border);background:var(--bg);display:flex;flex-direction:column;gap:10px;">
+        <div class="big-val-row">
+          <label for="s-whatif" style="font-size:13px;">Was wäre, wenn du monatlich etwas mehr oder weniger sparst?</label>
+          <span id="v-whatif" class="mono tabular" style="font-weight:700;color:var(--primary);">300 € / Mon.</span>
+        </div>
+        <input id="s-whatif" type="range" min="25" max="2500" step="25" value="300" />
+      </div>
+
+      <!-- Transparent Explanation -->
+      <details class="explain">
+        <summary>Wie genau rechnet das Tool? (Kurz &amp; ehrlich)</summary>
+        <p class="muted" style="margin:8px 0 0;line-height:1.6;">
+          Statt mit einer unrealistischen glatten Linie simuliert dieses Tool im Hintergrund <strong>1.000 mögliche Börsenverläufe</strong> (inkl. möglicher Crashs, Inflation von 2,2 % pro Jahr, ETF-Kosten von 0,20 % und deutscher Abgeltungssteuer). So siehst du sofort die ehrliche Bandbreite statt falscher Versprechen.
+          Wenn du alle Experten-Regler (Korrelation, FIFO, Vorabpauschale, Entnahmephase) selbst einstellen möchtest, wechsle oben einfach in den <a href="index.html" style="color:var(--primary);">Profi / Quant-Modus</a>.
+        </p>
+      </details>
+
+      <div class="nav-row">
+        <button type="button" class="btn btn-lg" data-next="3">← Eingaben ändern</button>
+        <a href="index.html" class="btn btn-lg">Im Profi-Modus öffnen →</a>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Finanz-Kompass · 100 % lokal im Browser (deine Zahlen verlassen nie dein Gerät) · Keine Anlageberatung.
+    </footer>
+  </div>
+
+  <script type="module">
+    import { runSimulation } from './src/engine.js';
+
+    const state = {
+      step: 1,
+      age: 25,
+      retire: 65,
+      start: 2500,
+      monthly: 300,
+      profile: 'growth',
+    };
+
+    const PROFILES = {
+      safe:     { equityWeight: 10,  muEquity: 7.5, sigmaEquity: 16, muBond: 3.0, sigmaBond: 3 },
+      balanced: { equityWeight: 60,  muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6 },
+      growth:   { equityWeight: 100, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6 },
+    };
+
+    const fmtEUR = (v) => {
+      if (Math.abs(v) >= 1_000_000) {
+        return (v / 1_000_000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Mio. €';
+      }
+      return Math.round(v / 100) * 100 >= 10000
+        ? (Math.round(v / 100) * 100).toLocaleString('de-DE') + ' €'
+        : Math.round(v).toLocaleString('de-DE') + ' €';
+    };
+    const fmtExact = (v) => Math.round(v).toLocaleString('de-DE') + ' €';
+
+    // Theme
+    const savedTheme = localStorage.getItem('fk_theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', savedTheme || (prefersDark ? 'dark' : 'light'));
+    document.getElementById('btn-theme').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('fk_theme', next);
+      if (state.step === 4) computeAndRender();
+    });
+
+    function goToStep(n) {
+      state.step = n;
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById('step-' + i).classList.toggle('hidden', i !== n);
+      }
+      document.querySelectorAll('.prog-step').forEach((el) => {
+        const s = Number(el.getAttribute('data-goto'));
+        el.classList.toggle('active', s === n);
+        el.classList.toggle('done', s < n);
+      });
+      if (n === 4) {
+        document.getElementById('s-whatif').value = state.monthly;
+        document.getElementById('v-whatif').textContent = fmtExact(state.monthly) + ' / Mon.';
+        computeAndRender();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateStepLabels() {
+      if (state.retire <= state.age + 2) {
+        state.retire = Math.min(72, state.age + 3);
+        document.getElementById('s-retire').value = state.retire;
+      }
+      document.getElementById('v-age').textContent = state.age + ' Jahre';
+      document.getElementById('v-retire').textContent = state.retire + ' Jahre';
+      document.getElementById('v-years').textContent = `Das sind ${state.retire - state.age} Jahre Ansparzeit.`;
+      document.getElementById('v-start').textContent = fmtExact(state.start);
+      document.getElementById('v-monthly').textContent = fmtExact(state.monthly) + ' / Monat';
+    }
+
+    function computeAndRender() {
+      const prof = PROFILES[state.profile];
+      const res = runSimulation({
+        numPaths: 1000,
+        startAge: state.age,
+        retireAge: state.retire,
+        endAge: Math.max(state.retire + 2, 90),
+        initialCapital: state.start,
+        monthlySaving: state.monthly,
+        savingGrowth: 2.0,
+        monthlyWithdrawal: 0,
+        ...prof,
+        ter: 0.20,
+        inflation: 2.2,
+        fatTails: true,
+        taxEnabled: true,
+        fifo: true,
+        vorabpauschale: true,
+        realValues: true,
+        seed: 20261216,
+      });
+
+      const idx = res.retireIdx;
+      const med = res.p50[idx];
+      const bad = res.p10[idx];
+      const good = res.p90[idx];
+      const own = res.contrib[idx];
+      const gain = Math.max(0, med - own);
+      const safeMonthly = (med * 0.035) / 12;
+
+      document.getElementById('res-headline').textContent = `Mit ${state.retire} Jahren hast du in heutiger Kaufkraft realistischerweise rund`;
+      document.getElementById('res-median').textContent = fmtEUR(med);
+      document.getElementById('res-monthly-rent').textContent = `≈ ${fmtExact(safeMonthly)} extra pro Monat im Ruhestand`;
+
+      document.getElementById('res-bad').textContent = fmtEUR(bad);
+      document.getElementById('res-mid').textContent = fmtEUR(med);
+      document.getElementById('res-good').textContent = fmtEUR(good);
+
+      document.getElementById('res-own').textContent = fmtEUR(own);
+      document.getElementById('res-gain').textContent = fmtEUR(gain);
+      const ownPct = med > 0 ? Math.min(100, (own / med) * 100) : 100;
+      document.getElementById('bar-own').style.width = ownPct + '%';
+      document.getElementById('bar-gain').style.width = (100 - ownPct) + '%';
+
+      drawSimpleChart(res, idx);
+    }
+
+    function drawSimpleChart(res, endIdx) {
+      const canvas = document.getElementById('simple-chart');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const cs = getComputedStyle(document.documentElement);
+      const c1 = cs.getPropertyValue('--c1').trim();
+      const c3 = cs.getPropertyValue('--c3').trim();
+      const muted = cs.getPropertyValue('--muted').trim();
+      const border = cs.getPropertyValue('--border').trim();
+
+      const W = rect.width, H = rect.height;
+      const pad = { top: 12, right: 14, bottom: 26, left: 60 };
+      const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
+
+      const n = endIdx + 1;
+      let maxVal = 10000;
+      for (let i = 0; i < n; i++) maxVal = Math.max(maxVal, res.p75[i], res.contrib[i]);
+      maxVal *= 1.12;
+
+      const xAt = (i) => pad.left + (i / Math.max(1, n - 1)) * plotW;
+      const yAt = (v) => pad.top + plotH - (Math.max(0, v) / maxVal) * plotH;
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.font = '12px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      for (let t = 0; t <= 3; t++) {
+        const val = (maxVal / 3) * t, y = yAt(val);
+        ctx.strokeStyle = border;
+        ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
+        ctx.fillStyle = muted;
+        const lbl = val >= 1e6 ? (val / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + 'M €' : Math.round(val / 1000) + 'k €';
+        ctx.fillText(t === 0 ? '0 €' : lbl, pad.left - 8, y);
+      }
+
+      // Soft P25-P75 band
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(res.p75[i])) : ctx.lineTo(xAt(i), yAt(res.p75[i]));
+      for (let i = n - 1; i >= 0; i--) ctx.lineTo(xAt(i), yAt(res.p25[i]));
+      ctx.closePath();
+      ctx.fillStyle = c1;
+      ctx.globalAlpha = 0.16;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Own contributions dashed
+      ctx.save();
+      ctx.strokeStyle = c3;
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(res.contrib[i])) : ctx.lineTo(xAt(i), yAt(res.contrib[i]));
+      ctx.stroke();
+      ctx.restore();
+
+      // Median line
+      ctx.strokeStyle = c1;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(res.p50[i])) : ctx.lineTo(xAt(i), yAt(res.p50[i]));
+      ctx.stroke();
+
+      // X axis start/mid/end ages
+      ctx.fillStyle = muted;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      [0, Math.floor((n - 1) / 2), n - 1].forEach((i) => {
+        ctx.fillText(res.ages[i] + ' J.', xAt(i), H - pad.bottom + 8);
+      });
+    }
+
+    // Bindings
+    document.getElementById('s-age').addEventListener('input', (e) => { state.age = Number(e.target.value); updateStepLabels(); });
+    document.getElementById('s-retire').addEventListener('input', (e) => { state.retire = Number(e.target.value); updateStepLabels(); });
+    document.getElementById('s-start').addEventListener('input', (e) => { state.start = Number(e.target.value); updateStepLabels(); });
+    document.getElementById('s-monthly').addEventListener('input', (e) => { state.monthly = Number(e.target.value); updateStepLabels(); });
+    document.getElementById('s-whatif').addEventListener('input', (e) => {
+      state.monthly = Number(e.target.value);
+      document.getElementById('s-monthly').value = state.monthly;
+      document.getElementById('v-whatif').textContent = fmtExact(state.monthly) + ' / Mon.';
+      updateStepLabels();
+      computeAndRender();
+    });
+
+    document.querySelectorAll('.risk-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        state.profile = card.getAttribute('data-profile');
+        document.querySelectorAll('.risk-card').forEach((c) => c.classList.toggle('selected', c === card));
+      });
+    });
+
+    document.querySelectorAll('[data-next]').forEach((btn) => {
+      btn.addEventListener('click', () => goToStep(Number(btn.getAttribute('data-next'))));
+    });
+    document.querySelectorAll('.prog-step').forEach((el) => {
+      el.addEventListener('click', () => goToStep(Number(el.getAttribute('data-goto'))));
+    });
+    window.addEventListener('resize', () => { if (state.step === 4) computeAndRender(); });
+
+    updateStepLabels();
+  </script>
+</body>
+</html>
