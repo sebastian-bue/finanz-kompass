@@ -17,7 +17,6 @@ test('PRNG determinism and Student-t standardization', () => {
     assert.equal(rng1.normal(), rng2.normal());
   }
 
-  // Empirical variance of standardized Student-t(nu=5) should be close to 1.0
   const rngT = createRng(999);
   const N = 20000;
   let sum = 0, sum2 = 0;
@@ -43,13 +42,16 @@ test('German tax lowers survival rate compared to gross simulation', () => {
   const net = runSimulation({ numPaths: 500, taxEnabled: true, fifo: true, vorabpauschale: true, seed: 42 });
   assert.ok(gross.survivalRate >= net.survivalRate);
   assert.ok(net.medianTaxReal > 0);
+  assert.ok(net.medianTaxNom >= net.medianTaxReal);
 });
 
-test('solveTargetSaving finds a rate achieving >= 90% survival', () => {
+test('solveTargetSaving returns structured result and achieves >= 90% survival', () => {
   const cfg = { numPaths: 300, monthlyWithdrawal: 1200, seed: 42 };
-  const target = solveTargetSaving(cfg, 90, 3000);
-  const res = runSimulation({ ...cfg, monthlySaving: target });
-  assert.ok(res.survivalRate >= 90, `Expected >= 90% survival at ${target} EUR, got ${res.survivalRate}%`);
+  const solved = solveTargetSaving(cfg, 90, 5000);
+  assert.equal(solved.reachable, true);
+  assert.ok(solved.achievedSurvival >= 90);
+  const res = runSimulation({ ...cfg, monthlySaving: solved.saving });
+  assert.ok(res.survivalRate >= 90, `Expected >= 90% survival at ${solved.saving} EUR, got ${res.survivalRate}%`);
 });
 
 test('Negative life event realizes capital gains tax when taxEnabled is true', () => {
@@ -69,4 +71,12 @@ test('Negative life event realizes capital gains tax when taxEnabled is true', (
   const net = runSimulation({ ...base, taxEnabled: true, fifo: true });
   assert.ok(net.medianTaxReal > 0, `Expected tax > 0 on negative event, got ${net.medianTaxReal}`);
   assert.ok(gross.p50[gross.retireIdx] > net.p50[net.retireIdx], 'Taxed negative event should leave less capital');
+});
+
+test('Real cumulative contributions are monotonic and do not decay in retirement', () => {
+  const res = runSimulation({ numPaths: 100, startAge: 30, retireAge: 55, endAge: 80, realValues: true, events: [{ age: 40, amount: 20000, label: 'Bonus' }] });
+  for (let i = 1; i < res.contrib.length; i++) {
+    assert.ok(res.contrib[i] >= res.contrib[i - 1] - 0.01, `Expected monotonic contrib at index ${i}`);
+  }
+  assert.equal(res.contrib[res.retireIdx], res.contrib[res.contrib.length - 1]);
 });

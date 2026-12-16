@@ -170,8 +170,9 @@ Das Modell abstrahiert bewusst von (a) zeitvariabler Volatilität (GARCH-Cluster
 
 ## 6. Reproduzierbarkeit & Interaktiver Begleiter
 
-- **Interaktiver Simulator (identische Engine):** [finanz-kompass.html](file:///C:/Users/sebas/.gemini/antigravity/brain/ba6fe5f0-a5ef-4895-b4ac-252cb7eeaf6a/finanz-kompass.html)
-- **Simulationsskript ($N = 10.000$, Seed `20261216`):** [run_study.mjs](file:///C:/Users/sebas/.gemini/antigravity/brain/ba6fe5f0-a5ef-4895-b4ac-252cb7eeaf6a/scratch/run_study.mjs)
+- **Interaktiver Simulator (identische Engine):** [Profi / Quant-Modus](../index.html) & [Einfach-Modus](../einfach.html)
+- **Simulationsskript ($N = 10.000$, Seed `20261216`):** [study/run-study.mjs](../study/run-study.mjs)
+- **Automatisierte Unit-Tests:** [tests/engine.test.mjs](../tests/engine.test.mjs)
 
 ---
 

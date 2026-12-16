@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Working Paper — Finanz-Kompass Quant</title>
+  <meta name="description" content="Monte-Carlo-Analyse privater Altersvorsorge- und Entnahmestrategien mit Fat Tails, 2-Asset-Markowitz und deutschem Investmentsteuergesetz (§§ 18, 20 InvStG)." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <script>
+    (function(){
+      var t = localStorage.getItem('fk_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .paper-wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .paper-article {
+      padding: 36px 34px;
+      line-height: 1.7;
+    }
+    @media (max-width: 600px) { .paper-article { padding: 22px 18px; } }
+    .paper-article h1 {
+      margin: 0 0 12px;
+      font-size: clamp(22px, 3.2vw, 28px);
+      line-height: 1.25;
+      letter-spacing: -0.025em;
+    }
+    .paper-article h2 {
+      margin: 30px 0 10px;
+      font-size: 18px;
+      letter-spacing: -0.015em;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .paper-article h3 { margin: 20px 0 6px; font-size: 15px; }
+    .paper-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+    .abstract-box {
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: var(--surface);
+      font-size: 13.5px;
+      margin: 16px 0 24px;
+    }
+    .formula {
+      padding: 14px 18px;
+      border-radius: 12px;
+      background: var(--surface);
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 13px;
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+    .table-wrap { overflow-x: auto; margin: 14px 0 20px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+      white-space: nowrap;
+    }
+    th:first-child, td:first-child { text-align: left; white-space: normal; }
+    th { font-weight: 600; color: var(--muted); font-size: 11.5px; }
+    tr.hl td { font-weight: 600; background: var(--primary-soft); }
+    .dl-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner narrow">
+      <a href="index.html" class="brand">
+        <img src="favicon.svg" alt="Finanz-Kompass" class="app-icon" />
+        <div>
+          <div class="brand-title">Finanz-Kompass</div>
+          <div class="brand-sub">Working Paper · 10.000-Pfad-Studie</div>
+        </div>
+      </a>
+      <div class="nav-controls">
+        <nav class="segmented">
+          <a href="einfach.html">Einfach</a>
+          <a href="index.html">Profi / Quant</a>
+          <a href="paper.html" class="active">Paper</a>
+        </nav>
+        <button id="btn-theme" type="button" class="btn btn-icon" aria-label="Theme umschalten">
+          <svg id="icon-sun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="paper-wrap">
+    <article class="card paper-article">
+      <h1>Sequence-of-Returns-Risiko, Fat Tails und deutsche Investmentbesteuerung (§§ 18, 20 InvStG)</h1>
+      <div class="paper-meta">
+        <span>Working Paper (Reproduzierbare Simulationsstudie)</span>
+        <span>Stand: Dezember 2026</span>
+        <span>JEL: G11, G51, H24</span>
+        <span>N = 10.000 Pfade · Seed 20261216</span>
+      </div>
+
+      <div class="dl-bar">
+        <a href="paper/research-paper.tex" download class="btn btn-primary">↓ LaTeX (.tex für Overleaf)</a>
+        <a href="paper/research-paper.md" download class="btn">↓ Markdown (.md)</a>
+        <a href="index.html" class="btn">Simulator öffnen →</a>
+      </div>
+
+      <div class="abstract-box">
+        <strong>Abstract:</strong> Standardmodelle privater Altersvorsorge nutzen häufig deterministische Renditen oder normalverteilte Log-Renditen und vernachlässigen das deutsche Steuerrecht. Diese Studie analysiert anhand von <strong>10.000 Monte-Carlo-Pfaden</strong> (Lebenszyklus Alter 30 → 65 → 90) den kombinierten Einfluss von <strong>Student-t Fat Tails (ν = 5)</strong>, <strong>korrelierter 2-Asset-Markowitz-Allokation</strong>, <strong>exaktem FIFO-Tranchen-Tracking</strong> sowie <strong>Vorabpauschale und Teilfreistellung nach §§ 18, 20 InvStG</strong>.
+      </div>
+
+      <h2>1. Mathematisches Modell</h2>
+      <p>Für Aktien (E) und Anleihen (B) werden pro Jahr zwei standardisierte Zufallsschocks erzeugt — entweder normalverteilt (GBM) oder aus einer auf Einheitsvarianz skalierten Student-t-Verteilung mit ν = 5 Freiheitsgraden (Exzess-Kurtosis = 6) — und per Cholesky-Zerlegung mit Korrelation ρ verknüpft:</p>
+      <div class="formula">
+        X_E = ε₁,&nbsp;&nbsp;&nbsp;X_B = ρ·ε₁ + √(1 − ρ²)·ε₂<br />
+        R_k = exp(ln(1 + μ_k − TER) − ½·σ_k² + σ_k·X_k) − 1,&nbsp;&nbsp;&nbsp;R_P = w_E·R_E + (1 − w_E)·R_B
+      </div>
+      <p>Die steuerliche Teilfreistellung nach § 20 InvStG beträgt <strong>30 %</strong> ab w_E ≥ 51 %, <strong>15 %</strong> für 25 % ≤ w_E &lt; 51 % und 0 % darunter. Die jährliche Vorabpauschale (§ 18 InvStG, Basiszins 2,5 %) wird gemäß § 19 InvStG der steuerlichen Kostenbasis gutgeschrieben; Entnahmen und negative Events werden streng nach <strong>FIFO</strong> jahrgangsweise liquidiert.</p>
+
+      <h2>2. Empirische Ergebnisse (N = 10.000, heutige Kaufkraft)</h2>
+
+      <h3>Experiment 1: Verteilungsrisiko &amp; Sequence-of-Returns-Crash (100 % Aktien)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Szenario</th><th>Median Rente</th><th>P10 Rente</th><th>CVaR 5 %</th><th>Survival (90 J.)</th><th>Med. MDD</th><th>P90 MDD</th></tr></thead>
+          <tbody>
+            <tr><td>GBM (Normalverteilung)</td><td>465.167 €</td><td>214.569 €</td><td>142.401 €</td><td>55,28 %</td><td>−30,1 %</td><td>−46,0 %</td></tr>
+            <tr class="hl"><td>Student-t (ν = 5, Fat Tails)</td><td>459.473 €</td><td>213.339 €</td><td>139.169 €</td><td>55,14 %</td><td>−29,6 %</td><td>−48,5 %</td></tr>
+            <tr><td>GBM + Crash (−35 % vor Rente)</td><td>290.275 €</td><td>136.962 €</td><td>94.304 €</td><td>31,44 %</td><td>−43,1 %</td><td>−58,1 %</td></tr>
+            <tr class="hl"><td>Student-t + Crash (−35 %)</td><td>285.369 €</td><td>137.344 €</td><td>94.370 €</td><td>30,95 %</td><td>−42,1 %</td><td>−58,2 %</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Experiment 2: Markowitz-Allokation &amp; Korrelationsbruch (ρ = −0,2 vs. +0,4)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Allokation (ρ)</th><th>TFS</th><th>Median Rente</th><th>CVaR 5 %</th><th>Survival (90 J.)</th><th>Med. MDD</th><th>Sharpe</th></tr></thead>
+          <tbody>
+            <tr><td>100 / 0 (Aktien pur)</td><td>30 %</td><td>459.473 €</td><td>139.169 €</td><td>55,14 %</td><td>−29,6 %</td><td>0,27</td></tr>
+            <tr class="hl"><td>80 / 20 (ρ = −0,2)</td><td>30 %</td><td>418.968 €</td><td>163.666 €</td><td>48,32 %</td><td>−21,3 %</td><td>0,28</td></tr>
+            <tr><td>60 / 40 (ρ = −0,2)</td><td>30 %</td><td>373.769 €</td><td>186.179 €</td><td>34,16 %</td><td>−13,9 %</td><td>0,28</td></tr>
+            <tr><td>40 / 60 (ρ = −0,2)</td><td>15 %</td><td>324.750 €</td><td>199.440 €</td><td>9,88 %</td><td>−8,1 %</td><td>0,28</td></tr>
+            <tr><td>80 / 20 (ρ = +0,4, Stress)</td><td>30 %</td><td>411.910 €</td><td>153.103 €</td><td>46,66 %</td><td>−23,4 %</td><td>0,26</td></tr>
+            <tr><td>60 / 40 (ρ = +0,4, Stress)</td><td>30 %</td><td>365.242 €</td><td>164.887 €</td><td>33,09 %</td><td>−17,7 %</td><td>0,25</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Experiment 3: Deutsche Steuerfriktionen (InvStG)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Steuer-Modellierung</th><th>Median Rente</th><th>Survival (90 J.)</th><th>Δ Survival</th><th>Median Steuer (real)</th></tr></thead>
+          <tbody>
+            <tr><td>Brutto (ohne Steuern)</td><td>472.070 €</td><td>63,60 %</td><td>—</td><td>0 €</td></tr>
+            <tr><td>Abgeltungssteuer (Ø-Kosten, ohne VP)</td><td>472.070 €</td><td>56,01 %</td><td>−7,59 pp</td><td>95.814 €</td></tr>
+            <tr><td>Abgeltungssteuer (FIFO, ohne VP)</td><td>472.070 €</td><td>55,57 %</td><td>−8,03 pp</td><td>100.240 €</td></tr>
+            <tr class="hl"><td>Vollmodell (FIFO + Vorabpauschale)</td><td>459.473 €</td><td>55,14 %</td><td>−8,46 pp</td><td>101.385 €</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Experiment 4: TER-Kostenbremse &amp; Entnahme-Sensitivität</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Kostenregime &amp; Netto-Entnahme</th><th>Median Rente</th><th>CVaR 5 %</th><th>Survival (90 J.)</th><th>Sharpe</th></tr></thead>
+          <tbody>
+            <tr><td>ETF (0,20 % TER) · 1.500 €/Mon.</td><td>459.473 €</td><td>139.169 €</td><td>64,75 %</td><td>0,27</td></tr>
+            <tr><td>ETF (0,20 % TER) · 1.800 €/Mon.</td><td>459.473 €</td><td>139.169 €</td><td>55,14 %</td><td>0,27</td></tr>
+            <tr><td>ETF (0,20 % TER) · 2.200 €/Mon.</td><td>459.473 €</td><td>139.169 €</td><td>43,81 %</td><td>0,27</td></tr>
+            <tr><td>Aktiver Fonds (1,50 % TER) · 1.500 €/Mon.</td><td>351.940 €</td><td>113.552 €</td><td>43,67 %</td><td>0,19</td></tr>
+            <tr class="hl"><td>Aktiver Fonds (1,50 % TER) · 1.800 €/Mon.</td><td>351.940 €</td><td>113.552 €</td><td>33,66 %</td><td>0,19</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Praxis-Fazit in 5 Regeln</h2>
+      <ol style="padding-left:20px;display:flex;flex-direction:column;gap:8px;">
+        <li><strong>Notgroschen zuerst:</strong> 3 Monats-Fixkosten liquide auf dem Tagesgeld verhindern Zwangsverkäufe in Drawdowns (bis −48,5 % P90 MDD).</li>
+        <li><strong>Kosten deckeln (TER ≤ 0,25 %):</strong> 1,50 % statt 0,20 % TER vernichten <strong>23,4 %</strong> des realen Endvermögens (−107.533 €).</li>
+        <li><strong>51-%-Schwelle (§ 20 InvStG):</strong> Aktien-ETF (30 % Teilfreistellung) und Tagesgeld besser getrennt halten statt unter 51 % im Mischfonds zu fallen.</li>
+        <li><strong>Ziel-Sparrate rückwärts berechnen:</strong> Statt Bauchgefühl auf ≥ 90 % Überlebenswahrscheinlichkeit bis Alter 90 kalibrieren.</li>
+        <li><strong>Mehr-ETF-Strategie gegen FIFO:</strong> Da FIFO je Fonds/ISIN gilt, ermöglicht ein Wechsel auf einen anderen Welt-ETF alle 10 Jahre eine steuerschonendere Entnahmereihenfolge im Alter.</li>
+      </ol>
+    </article>
+
+    <footer class="footer">
+      <a href="einfach.html">Einfach-Modus</a> · <a href="index.html">Profi / Quant-Modus</a> · <a href="https://github.com/sebastian-bue/finanz-kompass" target="_blank" rel="noopener">GitHub-Repository &amp; Code</a>
+    </footer>
+  </main>
+
+  <script>
+    function syncIcon() {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.getElementById('icon-sun').classList.toggle('hidden', !dark);
+      document.getElementById('icon-moon').classList.toggle('hidden', dark);
+    }
+    syncIcon();
+    document.getElementById('btn-theme').addEventListener('click', function() {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('fk_theme', next);
+      syncIcon();
+    });
+  </script>
+</body>
+</html>

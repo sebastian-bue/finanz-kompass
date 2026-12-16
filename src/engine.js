@@ -1,12 +1,12 @@
 /**
  * Finanz-Kompass Quant — Shared Monte-Carlo Simulation Engine
- * Used by both the browser web app (src/app.js) and the 10,000-path research study (study/run-study.mjs).
+ * Used by the browser web apps (index.html, einfach.html) and the 10,000-path study (study/run-study.mjs).
  *
  * Models:
  * - Geometric Brownian Motion (Log-Normal) & Standardized Student-t (Fat Tails, nu = 5)
  * - 2-Asset Correlated Markowitz Portfolio (Equities / Bonds via Cholesky decomposition)
  * - German Investment Tax Act (§§ 18, 19, 20 InvStG): Teilfreistellung, Vorabpauschale, Sparer-Pauschbetrag
- * - Exact FIFO tranche tracking vs. aggregated average cost basis
+ * - Exact FIFO tranche tracking vs. aggregated average cost basis (for both withdrawals and negative events)
  */
 
 export function mulberry32(seed) {
@@ -91,6 +91,10 @@ export const DEFAULT_CONFIG = {
   realValues: true,
   seed: 20261216,
   events: [],
+  // Personal planner fields persisted cleanly alongside simulation config
+  plIncome: 2800,
+  plFixed: 1600,
+  plCash: 5000,
 };
 
 export function runSimulation(userCfg = {}) {
@@ -101,6 +105,7 @@ export function runSimulation(userCfg = {}) {
   const endAge = Math.max(retireAge + 1, cfg.endAge);
   const totalYears = endAge - startAge;
   const retireIdx = retireAge - startAge;
+  const crashAge = Math.max(startAge + 1, retireAge - 1);
 
   const wE = cfg.equityWeight / 100;
   const wB = 1 - wE;
@@ -116,7 +121,7 @@ export function runSimulation(userCfg = {}) {
   const sqrtOneMinusRho2 = Math.sqrt(Math.max(0, 1 - cfg.rho * cfg.rho));
 
   const tfs = getTeilfreistellung(wE);
-  const ABGELT = 0.26375; // 25% + 5.5% Soli
+  const ABGELT = 0.26375; // 25% + 5.5% Soli (ohne Kirchensteuer)
   const EFF_TAX = ABGELT * (1 - tfs);
   const FREIBETRAG = 1000;
   const basiszins = cfg.basiszins / 100;
@@ -128,21 +133,35 @@ export function runSimulation(userCfg = {}) {
 
   const rng = createRng(cfg.seed);
   const valuesByYear = Array.from({ length: totalYears + 1 }, () => new Float64Array(numPaths));
-  const contribByYear = new Float64Array(totalYears + 1);
+  const contribNomByYear = new Float64Array(totalYears + 1);
+  const contribRealByYear = new Float64Array(totalYears + 1);
   const maxDrawdowns = new Float64Array(numPaths);
   const pathSharpes = new Float64Array(numPaths);
   const taxesReal = new Float64Array(numPaths);
+  const taxesNom = new Float64Array(numPaths);
+  const retireGainShares = new Float64Array(numPaths);
 
-  let cumContrib = cfg.initialCapital;
-  contribByYear[0] = cumContrib;
+  // Track cumulative deposits accurately in both nominal and real (today's purchasing power at deposit date)
+  let cumContribNom = cfg.initialCapital;
+  let cumContribReal = cfg.initialCapital;
+  contribNomByYear[0] = cumContribNom;
+  contribRealByYear[0] = cumContribReal;
+
   for (let y = 1; y <= totalYears; y++) {
     const age = startAge + y;
+    const inflFactor = Math.pow(1 + infl, y);
     if (age <= retireAge) {
-      cumContrib += cfg.monthlySaving * 12 * Math.pow(1 + savGrowth, y - 1);
+      const annualSavNom = cfg.monthlySaving * 12 * Math.pow(1 + savGrowth, y - 1);
+      cumContribNom += annualSavNom;
+      cumContribReal += annualSavNom / inflFactor;
     }
-    const ev = eventMap.get(age) || 0;
-    if (ev > 0) cumContrib += ev;
-    contribByYear[y] = cumContrib;
+    const evReal = eventMap.get(age) || 0;
+    if (evReal > 0) {
+      cumContribNom += evReal * inflFactor;
+      cumContribReal += evReal;
+    }
+    contribNomByYear[y] = cumContribNom;
+    contribRealByYear[y] = cumContribReal;
   }
 
   let survived = 0;
@@ -155,13 +174,14 @@ export function runSimulation(userCfg = {}) {
     let sumR = 0;
     let sumR2 = 0;
     let taxPaidReal = 0;
+    let taxPaidNom = 0;
 
     for (let y = 1; y <= totalYears; y++) {
       const age = startAge + y;
       const inflFactor = Math.pow(1 + infl, y);
 
       let rP;
-      if (cfg.crashShock && age === retireAge - 1) {
+      if (cfg.crashShock && age === crashAge) {
         rP = wE * -0.35 + wB * 0.04;
       } else {
         const e1 = cfg.fatTails ? rng.studentTStd(cfg.nu) : rng.normal();
@@ -185,7 +205,7 @@ export function runSimulation(userCfg = {}) {
 
       let remFB = FREIBETRAG;
 
-      // Helper: liquidate netNeed EUR from lots (FIFO or avg cost) with German InvStG tax
+      // Liquidate netNeed EUR from lots (FIFO or avg cost) with German InvStG tax
       function liquidateNet(netNeed) {
         if (netNeed <= 0.01) return;
         if (cfg.fifo) {
@@ -203,6 +223,7 @@ export function runSimulation(userCfg = {}) {
             if (fullNet <= netNeed) {
               netNeed -= fullNet;
               remFB -= fbUsed;
+              taxPaidNom += fullTax;
               taxPaidReal += fullTax / inflFactor;
               lot.value = 0;
               lot.costBasis = 0;
@@ -214,7 +235,9 @@ export function runSimulation(userCfg = {}) {
                 remFB -= gross * gR * (1 - tfs);
               } else {
                 gross = (netNeed - remFB * ABGELT) / (1 - gR * EFF_TAX);
-                taxPaidReal += (Math.max(0, gross * gR * (1 - tfs) - remFB) * ABGELT) / inflFactor;
+                const taxPart = Math.max(0, gross * gR * (1 - tfs) - remFB) * ABGELT;
+                taxPaidNom += taxPart;
+                taxPaidReal += taxPart / inflFactor;
                 remFB = 0;
               }
               const frac = Math.min(1, gross / lot.value);
@@ -235,7 +258,9 @@ export function runSimulation(userCfg = {}) {
             const estTaxable = netNeed * gR * (1 - tfs);
             if (estTaxable > remFB) {
               gross = (netNeed - remFB * ABGELT) / (1 - gR * EFF_TAX);
-              taxPaidReal += (Math.max(0, gross * gR * (1 - tfs) - remFB) * ABGELT) / inflFactor;
+              const taxPart = Math.max(0, gross * gR * (1 - tfs) - remFB) * ABGELT;
+              taxPaidNom += taxPart;
+              taxPaidReal += taxPart / inflFactor;
               remFB = 0;
             } else {
               remFB -= estTaxable;
@@ -265,7 +290,6 @@ export function runSimulation(userCfg = {}) {
       }
 
       if (age <= retireAge) {
-        // Accumulation phase
         const annualSav = cfg.monthlySaving * 12 * Math.pow(1 + savGrowth, y - 1);
         const endSav = Math.max(0, annualSav * (1 + rP * 0.5));
         if (cfg.fifo) {
@@ -283,6 +307,7 @@ export function runSimulation(userCfg = {}) {
           remFB -= usedFB;
           const taxDue = Math.max(0, taxableVP - usedFB) * ABGELT;
           if (taxDue > 0) {
+            taxPaidNom += taxDue;
             taxPaidReal += taxDue / inflFactor;
             const curT = lots.reduce((s, l) => s + l.value, 0);
             if (curT > taxDue) {
@@ -305,6 +330,11 @@ export function runSimulation(userCfg = {}) {
       valuesByYear[y][p] = endTotal;
       const realVal = endTotal / inflFactor;
 
+      if (y === retireIdx) {
+        const totalBasis = lots.reduce((s, l) => s + l.costBasis, 0);
+        retireGainShares[p] = endTotal > 0 ? Math.max(0, (endTotal - totalBasis) / endTotal) : 0;
+      }
+
       if (age <= retireAge) {
         if (realVal > peakReal) peakReal = realVal;
         if (peakReal > 0) {
@@ -316,6 +346,7 @@ export function runSimulation(userCfg = {}) {
 
     maxDrawdowns[p] = maxDD;
     taxesReal[p] = taxPaidReal;
+    taxesNom[p] = taxPaidNom;
     const meanR = sumR / retireIdx;
     const varR = Math.max(1e-9, sumR2 / retireIdx - meanR * meanR);
     pathSharpes[p] = (meanR - rfReal) / Math.sqrt(varR);
@@ -332,7 +363,7 @@ export function runSimulation(userCfg = {}) {
   for (let y = 0; y <= totalYears; y++) {
     const defl = cfg.realValues ? Math.pow(1 + infl, y) : 1;
     ages.push(startAge + y);
-    contrib.push(contribByYear[y] / defl);
+    contrib.push(cfg.realValues ? contribRealByYear[y] : contribNomByYear[y]);
     const s = Float64Array.from(valuesByYear[y]).sort();
     p10.push(s[Math.floor(numPaths * 0.10)] / defl);
     p25.push(s[Math.floor(numPaths * 0.25)] / defl);
@@ -348,7 +379,12 @@ export function runSimulation(userCfg = {}) {
 
   const sDD = Float64Array.from(maxDrawdowns).sort();
   const sSh = Float64Array.from(pathSharpes).sort();
-  const sTx = Float64Array.from(taxesReal).sort();
+  const sTxR = Float64Array.from(taxesReal).sort();
+  const sTxN = Float64Array.from(taxesNom).sort();
+  const sGS = Float64Array.from(retireGainShares).sort();
+
+  const medianTaxReal = sTxR[Math.floor(numPaths * 0.5)];
+  const medianTaxNom = sTxN[Math.floor(numPaths * 0.5)];
 
   return {
     ages,
@@ -368,26 +404,37 @@ export function runSimulation(userCfg = {}) {
     medianMDD: sDD[Math.floor(numPaths * 0.5)] * 100,
     p90MDD: sDD[Math.floor(numPaths * 0.9)] * 100,
     medianSharpe: sSh[Math.floor(numPaths * 0.5)],
-    medianTaxReal: sTx[Math.floor(numPaths * 0.5)],
+    medianTaxReal,
+    medianTaxNom,
+    medianTaxDisplay: cfg.realValues ? medianTaxReal : medianTaxNom,
+    medianGainShareRetire: sGS[Math.floor(numPaths * 0.5)],
   };
 }
 
 /**
  * Binary-search solver for the minimum monthly saving rate reaching targetSurvival (%).
+ * Returns { saving, achievedSurvival, reachable }.
  */
-export function solveTargetSaving(cfg, targetSurvival = 90, maxSaving = 5000) {
+export function solveTargetSaving(cfg, targetSurvival = 90, maxSaving = 10000) {
+  // Check if even maxSaving reaches targetSurvival
+  const maxCheck = runSimulation({ ...cfg, monthlySaving: maxSaving });
+  if (maxCheck.survivalRate < targetSurvival) {
+    return { saving: maxSaving, achievedSurvival: maxCheck.survivalRate, reachable: false };
+  }
   let lo = 0;
   let hi = maxSaving;
   let best = maxSaving;
-  for (let i = 0; i < 9; i++) {
+  let bestSurv = maxCheck.survivalRate;
+  for (let i = 0; i < 11; i++) {
     const mid = Math.round(((lo + hi) / 2) / 25) * 25;
     const res = runSimulation({ ...cfg, monthlySaving: mid });
     if (res.survivalRate >= targetSurvival) {
       best = mid;
+      bestSurv = res.survivalRate;
       hi = mid;
     } else {
       lo = mid;
     }
   }
-  return best;
+  return { saving: best, achievedSurvival: bestSurv, reachable: true };
 }
