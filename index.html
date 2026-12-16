@@ -19,7 +19,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <!-- Sticky Frosted-Glass Apple Navbar -->
@@ -40,8 +40,8 @@
         </nav>
 
         <div class="segmented" role="group" aria-label="Kaufkraft oder Nominal">
-          <button id="btn-real" type="button" class="active">Kaufkraft heute</button>
-          <button id="btn-nominal" type="button">Nominal (€)</button>
+          <button id="btn-real" type="button" class="active"><span class="hide-xs">Kaufkraft heute</span><span class="show-xs">Real</span></button>
+          <button id="btn-nominal" type="button"><span class="hide-xs">Nominal (€)</span><span class="show-xs">Nominal</span></button>
         </div>
 
         <button id="btn-theme" type="button" class="btn btn-icon" aria-label="Hell- oder Dunkelmodus umschalten" title="Hell / Dunkel umschalten">

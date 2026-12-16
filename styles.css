@@ -284,6 +284,8 @@ body {
   background: var(--card);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+  min-width: 0;
+  max-width: 100%;
 }
 .card-pad { padding: 22px; }
 
@@ -434,6 +436,10 @@ body {
   grid-template-columns: 1fr;
   gap: 18px;
   align-items: start;
+}
+.split > * {
+  min-width: 0;
+  max-width: 100%;
 }
 @media (min-width: 980px) { .split { grid-template-columns: 7fr 5fr; } }
 
@@ -661,7 +667,12 @@ input[type="text"]:focus {
   input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; }
 }
 
+.show-xs { display: none; }
+
 @media (max-width: 639px) {
+  .hide-xs { display: none !important; }
+  .show-xs { display: inline !important; }
+
   body {
     padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
     overflow-x: hidden;
@@ -673,9 +684,11 @@ input[type="text"]:focus {
     gap: 8px;
   }
 
+  .brand { min-width: 0; gap: 8px; }
   .brand-sub { display: none; }
-  .brand-title { font-size: 15px; }
+  .brand-title { font-size: 14.5px; white-space: nowrap; }
   .app-icon { width: 30px; height: 30px; border-radius: 8px; }
+  .nav-controls { flex-wrap: nowrap; gap: 6px; flex-shrink: 0; }
 
   /* Hide desktop mode switcher in topbar on mobile — lives in bottom tab bar */
   .desktop-mode-nav { display: none !important; }

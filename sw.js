@@ -1,10 +1,10 @@
-const CACHE_NAME = 'finanz-kompass-v3';
+const CACHE_NAME = 'finanz-kompass-v4';
 const ASSETS = [
   './',
   './index.html',
   './einfach.html',
   './paper.html',
-  './styles.css?v=3',
+  './styles.css?v=4',
   './src/engine.js',
   './src/app.js?v=3',
   './favicon.svg',
