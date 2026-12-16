@@ -51,3 +51,22 @@ test('solveTargetSaving finds a rate achieving >= 90% survival', () => {
   const res = runSimulation({ ...cfg, monthlySaving: target });
   assert.ok(res.survivalRate >= 90, `Expected >= 90% survival at ${target} EUR, got ${res.survivalRate}%`);
 });
+
+test('Negative life event realizes capital gains tax when taxEnabled is true', () => {
+  const base = {
+    numPaths: 200,
+    startAge: 30,
+    retireAge: 50,
+    endAge: 52,
+    initialCapital: 50000,
+    monthlySaving: 0,
+    monthlyWithdrawal: 0,
+    vorabpauschale: false,
+    events: [{ age: 45, amount: -40000, label: 'Immobilien-EK' }],
+    seed: 42,
+  };
+  const gross = runSimulation({ ...base, taxEnabled: false });
+  const net = runSimulation({ ...base, taxEnabled: true, fifo: true });
+  assert.ok(net.medianTaxReal > 0, `Expected tax > 0 on negative event, got ${net.medianTaxReal}`);
+  assert.ok(gross.p50[gross.retireIdx] > net.p50[net.retireIdx], 'Taxed negative event should leave less capital');
+});

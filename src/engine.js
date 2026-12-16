@@ -183,63 +183,11 @@ export function runSimulation(userCfg = {}) {
         lot.value = Math.max(0, lot.value * (1 + rP));
       }
 
-      // Apply life events (specified in today's purchasing power)
-      const evNom = (eventMap.get(age) || 0) * inflFactor;
-      if (evNom > 0) {
-        if (cfg.fifo) lots.push({ value: evNom, costBasis: evNom });
-        else {
-          lots[0].value += evNom;
-          lots[0].costBasis += evNom;
-        }
-      } else if (evNom < 0) {
-        let need = Math.abs(evNom);
-        for (const lot of lots) {
-          if (need <= 0) break;
-          const take = Math.min(lot.value, need);
-          const frac = lot.value > 0 ? take / lot.value : 0;
-          lot.value -= take;
-          lot.costBasis *= 1 - frac;
-          need -= take;
-        }
-      }
-
       let remFB = FREIBETRAG;
 
-      if (age <= retireAge) {
-        // Accumulation phase
-        const annualSav = cfg.monthlySaving * 12 * Math.pow(1 + savGrowth, y - 1);
-        const endSav = Math.max(0, annualSav * (1 + rP * 0.5));
-        if (cfg.fifo) {
-          lots.push({ value: endSav, costBasis: annualSav });
-        } else {
-          lots[0].value += endSav;
-          lots[0].costBasis += annualSav;
-        }
-
-        // Vorabpauschale (§ 18 InvStG)
-        if (cfg.taxEnabled && cfg.vorabpauschale && startTotal > 0 && rP > 0) {
-          const vp = Math.min(startTotal * rP, startTotal * basiszins * 0.70);
-          const taxableVP = vp * (1 - tfs);
-          const usedFB = Math.min(remFB, taxableVP);
-          remFB -= usedFB;
-          const taxDue = Math.max(0, taxableVP - usedFB) * ABGELT;
-          if (taxDue > 0) {
-            taxPaidReal += taxDue / inflFactor;
-            const curT = lots.reduce((s, l) => s + l.value, 0);
-            if (curT > taxDue) {
-              const fac = (curT - taxDue) / curT;
-              const taxedVP = Math.max(0, vp - usedFB / Math.max(1e-9, 1 - tfs));
-              for (const lot of lots) {
-                const sh = lot.value / curT;
-                lot.value *= fac;
-                lot.costBasis += taxedVP * sh; // § 19 InvStG step-up
-              }
-            }
-          }
-        }
-      } else {
-        // Withdrawal phase
-        let netNeed = cfg.monthlyWithdrawal * 12 * inflFactor;
+      // Helper: liquidate netNeed EUR from lots (FIFO or avg cost) with German InvStG tax
+      function liquidateNet(netNeed) {
+        if (netNeed <= 0.01) return;
         if (cfg.fifo) {
           for (let i = 0; i < lots.length && netNeed > 0.01; i++) {
             const lot = lots[i];
@@ -284,9 +232,13 @@ export function runSimulation(userCfg = {}) {
             : 0;
           let gross = netNeed;
           if (cfg.taxEnabled && gR > 0) {
-            if (netNeed * gR * (1 - tfs) > remFB) {
+            const estTaxable = netNeed * gR * (1 - tfs);
+            if (estTaxable > remFB) {
               gross = (netNeed - remFB * ABGELT) / (1 - gR * EFF_TAX);
               taxPaidReal += (Math.max(0, gross * gR * (1 - tfs) - remFB) * ABGELT) / inflFactor;
+              remFB = 0;
+            } else {
+              remFB -= estTaxable;
             }
           }
           if (gross >= lot.value) {
@@ -298,6 +250,55 @@ export function runSimulation(userCfg = {}) {
             lot.costBasis *= 1 - f;
           }
         }
+      }
+
+      // Apply life events (specified in today's purchasing power)
+      const evNom = (eventMap.get(age) || 0) * inflFactor;
+      if (evNom > 0) {
+        if (cfg.fifo) lots.push({ value: evNom, costBasis: evNom });
+        else {
+          lots[0].value += evNom;
+          lots[0].costBasis += evNom;
+        }
+      } else if (evNom < 0) {
+        liquidateNet(Math.abs(evNom));
+      }
+
+      if (age <= retireAge) {
+        // Accumulation phase
+        const annualSav = cfg.monthlySaving * 12 * Math.pow(1 + savGrowth, y - 1);
+        const endSav = Math.max(0, annualSav * (1 + rP * 0.5));
+        if (cfg.fifo) {
+          lots.push({ value: endSav, costBasis: annualSav });
+        } else {
+          lots[0].value += endSav;
+          lots[0].costBasis += annualSav;
+        }
+
+        // Vorabpauschale (§ 18 InvStG)
+        if (cfg.taxEnabled && cfg.vorabpauschale && startTotal > 0 && rP > 0) {
+          const vp = Math.min(startTotal * rP, startTotal * basiszins * 0.70);
+          const taxableVP = vp * (1 - tfs);
+          const usedFB = Math.min(remFB, taxableVP);
+          remFB -= usedFB;
+          const taxDue = Math.max(0, taxableVP - usedFB) * ABGELT;
+          if (taxDue > 0) {
+            taxPaidReal += taxDue / inflFactor;
+            const curT = lots.reduce((s, l) => s + l.value, 0);
+            if (curT > taxDue) {
+              const fac = (curT - taxDue) / curT;
+              const taxedVP = Math.max(0, vp - usedFB / Math.max(1e-9, 1 - tfs));
+              for (const lot of lots) {
+                const sh = lot.value / curT;
+                lot.value *= fac;
+                lot.costBasis += taxedVP * sh; // § 19 InvStG step-up
+              }
+            }
+          }
+        }
+      } else {
+        // Withdrawal phase
+        liquidateNet(cfg.monthlyWithdrawal * 12 * inflFactor);
       }
 
       const endTotal = lots.reduce((s, l) => s + l.value, 0);

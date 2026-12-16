@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Finanz-Kompass Quant — Monte-Carlo, Fat Tails &amp; InvStG Simulator</title>
   <meta name="description" content="Offener Monte-Carlo Vermögens- & Ruhestands-Simulator mit Student-t Fat Tails, 2-Asset-Markowitz-Allokation, deutschem FIFO & Vorabpauschale (§§ 18, 20 InvStG)." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -191,6 +192,14 @@
                 <input id="in-sigmaEquity" type="range" min="5" max="30" step="1" value="16" />
               </div>
               <div>
+                <div class="field-head"><label for="in-muBond">Anleihen-Rendite μ (nom.)</label><span id="val-muBond" class="mono tabular">3,2 %</span></div>
+                <input id="in-muBond" type="range" min="0" max="7" step="0.2" value="3.2" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-sigmaBond">Anleihen-Volatilität σ</label><span id="val-sigmaBond" class="mono tabular">6,0 %</span></div>
+                <input id="in-sigmaBond" type="range" min="0" max="15" step="0.5" value="6" />
+              </div>
+              <div>
                 <div class="field-head"><label for="in-ter">Fondskosten (TER)</label><span id="val-ter" class="mono tabular">0,20 %</span></div>
                 <input id="in-ter" type="range" min="0" max="2.5" step="0.05" value="0.2" />
               </div>
@@ -300,7 +309,7 @@
     </div>
 
     <footer class="footer">
-      Finanz-Kompass Quant · 100 % lokal im Browser (keine Datenerfassung) · Begleittool zum <a href="paper/research-paper.md">Working Paper</a> · Hinweis: Keine Anlage- oder Steuerberatung.
+      Finanz-Kompass Quant · 100 % lokal im Browser (keine Datenerfassung) · Ohne gesetzl. Rente &amp; Kirchensteuer · Begleittool zum <a href="paper/research-paper.md">Working Paper</a> · Keine Anlage- oder Steuerberatung.
     </footer>
   </div>
 

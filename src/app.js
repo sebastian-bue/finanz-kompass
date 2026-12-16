@@ -59,7 +59,7 @@ function getColors() {
 }
 
 function syncInputsFromState() {
-  const sliders = ['equityWeight','rho','muEquity','sigmaEquity','ter','inflation','startAge','retireAge','endAge','initialCapital','monthlySaving','savingGrowth','monthlyWithdrawal'];
+  const sliders = ['equityWeight','rho','muEquity','sigmaEquity','muBond','sigmaBond','ter','inflation','startAge','retireAge','endAge','initialCapital','monthlySaving','savingGrowth','monthlyWithdrawal'];
   for (const k of sliders) {
     const el = document.getElementById('in-' + k);
     if (el) el.value = state[k];
@@ -263,7 +263,7 @@ function updatePlanner() {
     },
     {
       ok: true,
-      text: `FIFO-Tipp: Alle 10 Jahre einen zweiten Welt-ETF besparen, um im Ruhestand zuerst jüngere Tranchen steuerschonend zu verkaufen.`,
+      text: `FIFO-Tipp: FIFO gilt jeweils innerhalb desselben Fonds. Wenn du alle 10 Jahre einen anderen Welt-ETF (eigene ISIN) besparst, kannst du im Ruhestand getrennt zuerst die jüngsten Anteile verkaufen.`,
     },
   ];
 
@@ -281,6 +281,8 @@ function updateAll() {
   document.getElementById('val-rho').textContent = state.rho.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   document.getElementById('val-muEquity').textContent = fmtPct(state.muEquity, 2);
   document.getElementById('val-sigmaEquity').textContent = fmtPct(state.sigmaEquity, 1);
+  document.getElementById('val-muBond').textContent = fmtPct(state.muBond, 1);
+  document.getElementById('val-sigmaBond').textContent = fmtPct(state.sigmaBond, 1);
   document.getElementById('val-ter').textContent = fmtPct(state.ter, 2);
   document.getElementById('val-inflation').textContent = fmtPct(state.inflation, 1);
   document.getElementById('val-startAge').textContent = state.startAge + ' Jahre';
@@ -366,7 +368,7 @@ function renderEvents() {
 }
 
 // Event bindings
-['equityWeight','rho','muEquity','sigmaEquity','ter','inflation','startAge','retireAge','endAge','initialCapital','monthlySaving','savingGrowth','monthlyWithdrawal'].forEach((k) => {
+['equityWeight','rho','muEquity','sigmaEquity','muBond','sigmaBond','ter','inflation','startAge','retireAge','endAge','initialCapital','monthlySaving','savingGrowth','monthlyWithdrawal'].forEach((k) => {
   document.getElementById('in-' + k).addEventListener('input', (e) => { state[k] = parseFloat(e.target.value); updateAll(); });
 });
 ['fatTails','crashShock','taxEnabled','fifo','vorabpauschale'].forEach((k) => {

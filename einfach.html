@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Finanz-Kompass — Realistisch sehen, was am Ende rauskommt</title>
   <meta name="description" content="In 60 Sekunden realistisch berechnen, was nach Inflation, deutschen Steuern und Börsenschwankungen wirklich rauskommt — ohne Fachchinesisch." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
   <style>
     :root {
@@ -393,7 +394,7 @@
     <!-- STEP 1: Zeit -->
     <section id="step-1" class="card step-card">
       <div>
-        <div class="step-kicker">Schritt 1 von 3</div>
+        <div class="step-kicker">Schritt 1 von 4</div>
         <h2 class="step-title">Wie viel Zeit hat dein Geld?</h2>
         <p class="step-sub">Zeit ist dein größter Hebel beim Vermögensaufbau. Du kannst die Regler ziehen oder direkt eine Zahl eintippen.</p>
       </div>
@@ -430,7 +431,7 @@
     <!-- STEP 2: Geld & Notgroschen -->
     <section id="step-2" class="card step-card hidden">
       <div>
-        <div class="step-kicker">Schritt 2 von 3</div>
+        <div class="step-kicker">Schritt 2 von 4</div>
         <h2 class="step-title">Was hast du schon &amp; was sparst du monatlich?</h2>
         <p class="step-sub">Wir rechnen deinen <strong>Notgroschen</strong> automatisch mit ein, damit du nie im falschen Moment verkaufen musst.</p>
       </div>
@@ -484,7 +485,7 @@
     <!-- STEP 3: Anlagestil -->
     <section id="step-3" class="card step-card hidden">
       <div>
-        <div class="step-kicker">Schritt 3 von 3</div>
+        <div class="step-kicker">Schritt 3 von 4</div>
         <h2 class="step-title">Wie möchtest du dein Geld anlegen?</h2>
         <p class="step-sub">Wähle die Strategie, bei der du auch in stürmischen Börsenjahren ruhig schläfst.</p>
       </div>
@@ -525,7 +526,7 @@
     <section id="step-4" class="card step-card hidden">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;">
         <div>
-          <div class="step-kicker">Dein realistisches Ergebnis</div>
+          <div class="step-kicker">Schritt 4 von 4 · Ergebnis</div>
           <h2 class="step-title">Was am Ende wirklich für dich rauskommt</h2>
           <p class="step-sub">Bereits bereinigt um <strong>Inflation (2,2 %/J.)</strong> und <strong>deutsche Steuern</strong> — alle Zahlen sind echte <strong>heutige Kaufkraft</strong>.</p>
         </div>
@@ -534,10 +535,10 @@
 
       <!-- Hero Number -->
       <div class="hero-result">
-        <div id="res-headline" class="muted" style="font-size:13px;">Mit 65 Jahren hast du realistischerweise rund</div>
+        <div id="res-headline" class="muted" style="font-size:13px;">Mit 65 Jahren liegt dein Depot im mittleren Verlauf (Median) bei rund</div>
         <div id="res-median" class="hero-number tabular">—</div>
         <div id="res-monthly-rent" class="rent-pill tabular">—</div>
-        <div class="muted" style="font-size:12px;margin-top:8px;">monatliche Zusatzrente (konservative 3,5-%-Regel, inflationsbereinigt)</div>
+        <div class="muted" style="font-size:12px;margin-top:8px;">monatliche Netto-Zusatzrente (3,5-%-Regel nach Abgeltungssteuer, ohne gesetzl. Rente &amp; Kirchensteuer)</div>
       </div>
 
       <!-- 3 Scenarios -->
@@ -548,9 +549,9 @@
           <div class="muted" style="font-size:12px;">Pech an der Börse (untere 10 %)</div>
         </div>
         <div class="scen-box highlight">
-          <div style="font-size:12px;color:var(--primary);font-weight:600;">☀️ Realistischer Schnitt</div>
+          <div style="font-size:12px;color:var(--primary);font-weight:600;">☀️ Mittlerer Verlauf (Median)</div>
           <div id="res-mid" class="val tabular">—</div>
-          <div class="muted" style="font-size:12px;">Wahrscheinlichster Verlauf</div>
+          <div class="muted" style="font-size:12px;">50 % landen darüber, 50 % darunter</div>
         </div>
         <div class="scen-box">
           <div style="font-size:12px;color:var(--muted);">🌟 Wenn es gut läuft</div>
@@ -800,7 +801,6 @@
     }
 
     function computeAndRender() {
-      syncToProMode();
       lastSim = runSimulation(buildSimConfig());
       const idx = lastSim.retireIdx;
       const med = lastSim.p50[idx];
@@ -809,11 +809,17 @@
       const own = lastSim.contrib[idx];
       const gain = Math.max(0, med - own);
       const gainPct = med > 0 ? Math.round((gain / med) * 100) : 0;
-      const safeMonthly = (med * 0.035) / 12;
 
-      document.getElementById('res-headline').textContent = `Mit ${state.retire} Jahren hast du in heutiger Kaufkraft realistischerweise rund`;
+      // Net 3.5% rule after German capital gains tax (with Teilfreistellung & 1,000 EUR Freibetrag)
+      const gainShare = med > 0 ? gain / med : 0;
+      const grossAnnual = med * 0.035;
+      const taxableAnnual = Math.max(0, grossAnnual * gainShare * (1 - lastSim.tfs) - 1000);
+      const netAnnual = grossAnnual - taxableAnnual * 0.26375;
+      const safeMonthly = netAnnual / 12;
+
+      document.getElementById('res-headline').textContent = `Mit ${state.retire} Jahren liegt dein Depot im mittleren Verlauf (Median) in heutiger Kaufkraft bei rund`;
       document.getElementById('res-median').textContent = fmtEUR(med);
-      document.getElementById('res-monthly-rent').textContent = `≈ ${fmtExact(safeMonthly)} extra pro Monat`;
+      document.getElementById('res-monthly-rent').textContent = `≈ ${fmtExact(safeMonthly)} netto extra pro Monat`;
 
       document.getElementById('res-bad').textContent = fmtEUR(bad);
       document.getElementById('res-mid').textContent = fmtEUR(med);
@@ -833,7 +839,7 @@
         const laterSim = runSimulation(buildSimConfig({ startAge: state.age + 5 }));
         const diff = Math.max(0, med - laterSim.p50[laterSim.retireIdx]);
         document.getElementById('waiting-text').innerHTML =
-          `<strong>Was dich Warten kostet:</strong> Wenn du erst in <strong>5 Jahren</strong> startest, fehlen dir am Ende rund <strong style="color:var(--error);">−${fmtEUR(diff)}</strong> in heutiger Kaufkraft — allein durch verlorenen Zinseszins.`;
+          `<strong>Was dich Warten kostet:</strong> Wenn du erst in <strong>5 Jahren</strong> startest, fehlen dir am Ende rund <strong style="color:var(--error);">${fmtEUR(diff)}</strong> in heutiger Kaufkraft — allein durch verlorenen Zinseszins.`;
         waitBox.classList.remove('hidden');
       } else {
         waitBox.classList.add('hidden');
@@ -1010,10 +1016,15 @@
     document.getElementById('btn-copy').addEventListener('click', async () => {
       if (!lastSim) return;
       const idx = lastSim.retireIdx;
-      const text = `Mein Finanz-Kompass Ergebnis (heutige Kaufkraft, nach Inflation & Steuern):\n` +
+      const med = lastSim.p50[idx];
+      const gain = Math.max(0, med - lastSim.contrib[idx]);
+      const gainShare = med > 0 ? gain / med : 0;
+      const grossAnnual = med * 0.035;
+      const netMonthly = (grossAnnual - Math.max(0, grossAnnual * gainShare * (1 - lastSim.tfs) - 1000) * 0.26375) / 12;
+      const text = `Mein Finanz-Kompass Ergebnis (heutige Kaufkraft, nach Inflation & Abgeltungssteuer):\n` +
         `• Alter ${state.age} → ${state.retire} (${state.monthly} €/Monat, ${PROFILES[state.profile].label})\n` +
-        `• Realistischer Schnitt: ${fmtEUR(lastSim.p50[idx])} (≈ ${fmtExact((lastSim.p50[idx] * 0.035) / 12)}/Mon. Zusatzrente)\n` +
-        `• Bandbreite (Pech bis Glück): ${fmtEUR(lastSim.p10[idx])} – ${fmtEUR(lastSim.p90[idx])}\n` +
+        `• Mittlerer Verlauf (Median): ${fmtEUR(med)} (≈ ${fmtExact(netMonthly)}/Mon. Netto-Zusatzrente)\n` +
+        `• Bandbreite (untere 10 % bis obere 10 %): ${fmtEUR(lastSim.p10[idx])} – ${fmtEUR(lastSim.p90[idx])}\n` +
         `Selbst testen: https://sebastian-bue.github.io/finanz-kompass/einfach.html`;
       try {
         await navigator.clipboard.writeText(text);
@@ -1049,10 +1060,9 @@
     chartEl.addEventListener('touchmove', (e) => { if (e.touches.length) handleHover(e.touches[0].clientX); }, { passive: true });
     chartEl.addEventListener('mouseleave', () => { hoverIdx = -1; tipEl.classList.add('hidden'); drawSimpleChart(); });
 
-    // Navigation
+    // Navigation (only overwrite Profi-Modus state on explicit bottom CTA click)
     document.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => goToStep(Number(b.getAttribute('data-next')))));
     document.querySelectorAll('.prog-step').forEach((el) => el.addEventListener('click', () => goToStep(Number(el.getAttribute('data-goto')))));
-    document.getElementById('link-pro-top').addEventListener('click', syncToProMode);
     document.getElementById('link-pro-bottom').addEventListener('click', syncToProMode);
     window.addEventListener('resize', () => { if (state.step === 4) drawSimpleChart(); });
 
