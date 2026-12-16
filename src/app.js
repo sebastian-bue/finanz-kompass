@@ -195,7 +195,10 @@ function drawHistogram() {
   const dist = lastResult.retireDist;
   const minV = dist[0], maxV = Math.max(minV + 1000, dist[Math.floor(dist.length * 0.96)]);
   const bins = 24, counts = new Array(bins).fill(0), bw = (maxV - minV) / bins;
-  for (const v of dist) counts[Math.min(bins - 1, Math.max(0, Math.floor((v - minV) / bw)))]++;
+  for (const v of dist) {
+    if (v > maxV) continue; // Exclude top 4% tail instead of clamping into the last bar
+    counts[Math.min(bins - 1, Math.max(0, Math.floor((v - minV) / bw)))]++;
+  }
   const maxC = Math.max(1, ...counts);
   const medBin = Math.min(bins - 1, Math.max(0, Math.floor((lastResult.p50[lastResult.retireIdx] - minV) / bw)));
   const cvarBin = Math.min(bins - 1, Math.max(0, Math.floor((lastResult.cvar05 - minV) / bw)));
@@ -219,7 +222,7 @@ function drawHistogram() {
   ctx.textAlign = 'center'; ctx.fillStyle = colors.c2;
   ctx.fillText('Med: ' + fmtEUR(lastResult.p50[lastResult.retireIdx]), pad.left + plotW / 2, pad.top + plotH + 6);
   ctx.textAlign = 'right'; ctx.fillStyle = colors.muted;
-  ctx.fillText(fmtEUR(maxV) + '+', W - pad.right, pad.top + plotH + 6);
+  ctx.fillText('P96: ' + fmtEUR(maxV), W - pad.right, pad.top + plotH + 6);
 }
 
 function updatePlanner() {

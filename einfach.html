@@ -832,14 +832,15 @@
       document.getElementById('bar-own').style.width = ownPct + '%';
       document.getElementById('bar-gain').style.width = (100 - ownPct) + '%';
 
-      // Cost of Waiting (5 years later)
+      // Cost of Waiting (5 years later, discounted back to TODAY's purchasing power t=0)
       const yearsLeft = state.retire - state.age;
       const waitBox = document.getElementById('waiting-callout');
       if (yearsLeft > 7) {
         const laterSim = runSimulation(buildSimConfig({ startAge: state.age + 5 }));
-        const diff = Math.max(0, med - laterSim.p50[laterSim.retireIdx]);
+        const laterTodayReal = laterSim.p50[laterSim.retireIdx] / Math.pow(1 + 0.022, 5);
+        const diff = Math.max(0, med - laterTodayReal);
         document.getElementById('waiting-text').innerHTML =
-          `<strong>Was dich Warten kostet:</strong> Wenn du erst in <strong>5 Jahren</strong> startest, fehlen dir am Ende rund <strong style="color:var(--error);">${fmtEUR(diff)}</strong> in heutiger Kaufkraft — allein durch verlorenen Zinseszins.`;
+          `<strong>Was dich Warten kostet:</strong> Wenn du erst in <strong>5 Jahren</strong> startest, fehlen dir am Ende rund <strong style="color:var(--error);">${fmtEUR(diff)}</strong> in heutiger Kaufkraft — durch 5 fehlende Sparjahre und den entgangenen Zinseszins.`;
         waitBox.classList.remove('hidden');
       } else {
         waitBox.classList.add('hidden');
