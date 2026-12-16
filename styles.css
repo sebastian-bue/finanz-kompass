@@ -228,9 +228,10 @@ body {
 
 .btn-subtle {
   background: var(--surface);
-  border-color: transparent;
+  color: var(--fg);
+  border-color: var(--border);
 }
-.btn-subtle:hover { background: var(--surface-hover); }
+.btn-subtle:hover { background: var(--surface-hover); border-color: var(--border-strong); }
 
 .btn-icon {
   width: 32px;
