@@ -46,6 +46,10 @@ let histHoverBin = -1;
 let histMeta = null;
 let solvedTarget = null; // { saving, achievedSurvival, reachable }
 let activePreset = 'baseline';
+let showSamplePaths = true;
+let animProgress = 1;
+let animRafId = null;
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const fmtEUR = (v) => {
   if (!isFinite(v)) return '—';
@@ -136,7 +140,7 @@ function setActivePreset(name) {
   });
 }
 
-function drawFanChart() {
+function drawFanChart(progress = 1) {
   const canvas = document.getElementById('fan-chart');
   if (!canvas || !lastResult) return;
   const dpr = window.devicePixelRatio || 1;
@@ -148,11 +152,16 @@ function drawFanChart() {
   ctx.scale(dpr, dpr);
 
   const W = rect.width, H = rect.height;
-  const pad = { top: 24, right: 16, bottom: 28, left: 68 };
+  const isCompact = W < 440;
+  const pad = { top: 24, right: 14, bottom: 28, left: isCompact ? 54 : 68 };
   const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
   const colors = getColors();
-  const { ages, p10, p25, p50, p75, p90, contrib, retireIdx } = lastResult;
+  const { ages, p10, p25, p50, p75, p90, contrib, samplePaths, retireIdx } = lastResult;
   const n = ages.length;
+  const exactEnd = Math.max(0, Math.min(n - 1, progress * (n - 1)));
+  const fullIdx = Math.floor(exactEnd);
+  const frac = exactEnd - fullIdx;
+  const interp = (arr) => fullIdx >= n - 1 ? arr[n - 1] : arr[fullIdx] + (arr[fullIdx + 1] - arr[fullIdx]) * frac;
 
   let rawMax = 10000;
   for (let i = 0; i < n; i++) rawMax = Math.max(rawMax, p90[i], contrib[i]);
@@ -163,7 +172,7 @@ function drawFanChart() {
   const yAt = (v) => pad.top + plotH - (Math.max(0, v) / maxVal) * plotH;
 
   ctx.clearRect(0, 0, W, H);
-  ctx.font = '12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+  ctx.font = `${isCompact ? 11 : 12}px -apple-system, BlinkMacSystemFont, system-ui, sans-serif`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
 
@@ -174,9 +183,9 @@ function drawFanChart() {
     ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
     ctx.fillStyle = colors.muted;
     const lbl = val >= 1e6
-      ? (val / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' Mio.'
-      : Math.round(val / 1000).toLocaleString('de-DE') + 'k €';
-    ctx.fillText(t === 0 ? '0 €' : lbl, pad.left - 10, y);
+      ? (val / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + (isCompact ? 'M' : ' Mio.')
+      : Math.round(val / 1000).toLocaleString('de-DE') + (isCompact ? 'k' : 'k €');
+    ctx.fillText(t === 0 ? '0 €' : lbl, pad.left - 8, y);
   }
 
   ctx.textAlign = 'center';
@@ -186,16 +195,20 @@ function drawFanChart() {
   for (let i = 0; i < n; i++) {
     if (i === 0 || i === n - 1 || ages[i] % xStep === 0) {
       const x = xAt(i);
-      if (i > 0 && x - xAt(0) < 30) continue;
-      if (i < n - 1 && xAt(n - 1) - x < 30) continue;
+      if (i > 0 && x - xAt(0) < 28) continue;
+      if (i < n - 1 && xAt(n - 1) - x < 28) continue;
       ctx.fillText(String(ages[i]), x, H - pad.bottom + 8);
     }
   }
 
+  const endX = xAt(exactEnd);
+
   const fillBand = (low, high, alpha) => {
     ctx.beginPath();
-    for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(high[i])) : ctx.lineTo(xAt(i), yAt(high[i]));
-    for (let i = n - 1; i >= 0; i--) ctx.lineTo(xAt(i), yAt(low[i]));
+    for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(high[i])) : ctx.lineTo(xAt(i), yAt(high[i]));
+    if (frac > 0) ctx.lineTo(endX, yAt(interp(high)));
+    if (frac > 0) ctx.lineTo(endX, yAt(interp(low)));
+    for (let i = fullIdx; i >= 0; i--) ctx.lineTo(xAt(i), yAt(low[i]));
     ctx.closePath();
     ctx.fillStyle = colors.c1;
     ctx.globalAlpha = alpha;
@@ -205,19 +218,53 @@ function drawFanChart() {
   fillBand(p10, p90, 0.10);
   fillBand(p25, p75, 0.18);
 
-  // Subtle vertical gradient under Median line (Apple Stocks aesthetic)
+  // Subtle vertical gradient under Median line
   const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
   grad.addColorStop(0, colors.c1);
   grad.addColorStop(1, 'transparent');
   ctx.beginPath();
-  for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(p50[i])) : ctx.lineTo(xAt(i), yAt(p50[i]));
-  ctx.lineTo(xAt(n - 1), pad.top + plotH);
+  for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(p50[i])) : ctx.lineTo(xAt(i), yAt(p50[i]));
+  if (frac > 0) ctx.lineTo(endX, yAt(interp(p50)));
+  ctx.lineTo(endX, pad.top + plotH);
   ctx.lineTo(xAt(0), pad.top + plotH);
   ctx.closePath();
   ctx.fillStyle = grad;
   ctx.globalAlpha = 0.08;
   ctx.fill();
   ctx.globalAlpha = 1;
+
+  // Individual Monte-Carlo Spaghetti Paths (racing with glowing spark tips while animating!)
+  const isAnimating = progress < 0.999;
+  if ((showSamplePaths || isAnimating) && samplePaths && samplePaths.length) {
+    const p75Ret = p75[retireIdx];
+    const p25Ret = p25[retireIdx];
+    ctx.lineWidth = isAnimating ? 1.25 : 1.0;
+    for (let k = 0; k < samplePaths.length; k++) {
+      const path = samplePaths[k];
+      const retV = path[retireIdx];
+      const col = retV >= p75Ret ? colors.c2 : retV <= p25Ret ? colors.error : colors.c1;
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = isAnimating ? 0.34 : 0.13;
+      ctx.beginPath();
+      for (let i = 0; i <= fullIdx; i++) {
+        const y = Math.max(pad.top, yAt(path[i]));
+        i === 0 ? ctx.moveTo(xAt(i), y) : ctx.lineTo(xAt(i), y);
+      }
+      const tipY = Math.max(pad.top, yAt(interp(path)));
+      if (frac > 0) ctx.lineTo(endX, tipY);
+      ctx.stroke();
+
+      // Leading glowing spark dot during animation
+      if (isAnimating && progress > 0.02) {
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(endX, tipY, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
 
   // Retirement vertical line + crisp pill badge
   const rx = xAt(retireIdx);
@@ -247,7 +294,8 @@ function drawFanChart() {
   ctx.setLineDash([5, 4]);
   ctx.lineWidth = 1.75;
   ctx.beginPath();
-  for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(contrib[i])) : ctx.lineTo(xAt(i), yAt(contrib[i]));
+  for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(contrib[i])) : ctx.lineTo(xAt(i), yAt(contrib[i]));
+  if (frac > 0) ctx.lineTo(endX, yAt(interp(contrib)));
   ctx.stroke();
   ctx.restore();
 
@@ -259,7 +307,7 @@ function drawFanChart() {
     ctx.lineWidth = 2;
     ctx.beginPath();
     let st = false;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i <= fullIdx; i++) {
       const si = snapshotResult.ages.indexOf(ages[i]);
       if (si !== -1) {
         if (!st) { ctx.moveTo(xAt(i), yAt(snapshotResult.p50[si])); st = true; }
@@ -272,28 +320,49 @@ function drawFanChart() {
 
   // Median line (crisp Apple blue stroke)
   ctx.strokeStyle = colors.c1;
-  ctx.lineWidth = 2.75;
+  ctx.lineWidth = 2.8;
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(p50[i])) : ctx.lineTo(xAt(i), yAt(p50[i]));
+  for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(p50[i])) : ctx.lineTo(xAt(i), yAt(p50[i]));
+  const medTipY = yAt(interp(p50));
+  if (frac > 0) ctx.lineTo(endX, medTipY);
   ctx.stroke();
 
+  // Glowing pulse ring at leading edge of Median during animation
+  if (isAnimating && progress > 0.01) {
+    ctx.beginPath();
+    ctx.arc(endX, medTipY, 9, 0, Math.PI * 2);
+    ctx.fillStyle = colors.c1;
+    ctx.globalAlpha = 0.22;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(endX, medTipY, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = colors.c1;
+    ctx.fill();
+    ctx.strokeStyle = colors.card;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
   // Event markers on Median curve
-  for (const ev of state.events) {
-    const idx = ages.indexOf(ev.age);
-    if (idx !== -1) {
-      ctx.beginPath();
-      ctx.arc(xAt(idx), yAt(p50[idx]), 5, 0, Math.PI * 2);
-      ctx.fillStyle = ev.amount >= 0 ? colors.success : colors.error;
-      ctx.fill();
-      ctx.strokeStyle = colors.card;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+  if (!isAnimating) {
+    for (const ev of state.events) {
+      const idx = ages.indexOf(ev.age);
+      if (idx !== -1) {
+        ctx.beginPath();
+        ctx.arc(xAt(idx), yAt(p50[idx]), 5, 0, Math.PI * 2);
+        ctx.fillStyle = ev.amount >= 0 ? colors.success : colors.error;
+        ctx.fill();
+        ctx.strokeStyle = colors.card;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
     }
   }
 
   // Hover crosshair
-  if (hoverIdx >= 0 && hoverIdx < n) {
+  if (!isAnimating && hoverIdx >= 0 && hoverIdx < n) {
     const hx = xAt(hoverIdx);
     ctx.save();
     ctx.strokeStyle = colors.fg;
@@ -313,7 +382,7 @@ function drawFanChart() {
   }
 }
 
-function drawHistogram() {
+function drawHistogram(scaleY = 1) {
   const canvas = document.getElementById('hist-chart');
   if (!canvas || !lastResult) return;
   const dpr = window.devicePixelRatio || 1;
@@ -344,7 +413,7 @@ function drawHistogram() {
 
   ctx.clearRect(0, 0, W, H);
   for (let i = 0; i < bins; i++) {
-    const bh = Math.max(counts[i] > 0 ? 3 : 0, (counts[i] / maxC) * plotH);
+    const bh = Math.max(counts[i] > 0 ? 3 : 0, (counts[i] / maxC) * plotH * scaleY);
     const x = pad.left + i * barW + 1.5;
     const w = Math.max(2, barW - 3);
     const y = pad.top + plotH - bh;
@@ -367,6 +436,53 @@ function drawHistogram() {
   ctx.fillText('Med: ' + fmtEUR(lastResult.p50[lastResult.retireIdx]), pad.left + plotW / 2, pad.top + plotH + 7);
   ctx.textAlign = 'right'; ctx.fillStyle = colors.muted;
   ctx.fillText('P96: ' + fmtEUR(maxV), W - pad.right, pad.top + plotH + 7);
+}
+
+function stopAnimation() {
+  if (animRafId) {
+    cancelAnimationFrame(animRafId);
+    animRafId = null;
+  }
+  animProgress = 1;
+  const btn = document.getElementById('btn-animate');
+  if (btn) btn.classList.remove('btn-animating');
+}
+
+function playSimulationAnimation() {
+  stopAnimation();
+  if (!lastResult || prefersReducedMotion) {
+    drawFanChart(1);
+    drawHistogram(1);
+    return;
+  }
+  const btn = document.getElementById('btn-animate');
+  if (btn) btn.classList.add('btn-animating');
+  const medTarget = lastResult.p50[lastResult.retireIdx];
+  const survTarget = lastResult.survivalRate;
+  const duration = 1250;
+  const startTime = performance.now();
+
+  function frame(now) {
+    const raw = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - raw, 3);
+    animProgress = eased;
+    drawFanChart(eased);
+    drawHistogram(eased);
+    document.getElementById('kpi-median').textContent = fmtEUR(medTarget * eased);
+    document.getElementById('kpi-survival').textContent = fmtPct(survTarget * eased, 1);
+    document.getElementById('kpi-survival-bar').style.width = Math.max(2, Math.min(100, survTarget * eased)) + '%';
+
+    if (raw < 1) {
+      animRafId = requestAnimationFrame(frame);
+    } else {
+      animRafId = null;
+      animProgress = 1;
+      if (btn) btn.classList.remove('btn-animating');
+      drawFanChart(1);
+      drawHistogram(1);
+    }
+  }
+  animRafId = requestAnimationFrame(frame);
 }
 
 function updatePlanner() {
@@ -432,7 +548,8 @@ function updatePlanner() {
     .join('');
 }
 
-function updateAll(keepSolved = false) {
+function updateAll(keepSolved = false, animate = false) {
+  stopAnimation();
   if (state.retireAge <= state.startAge) { state.retireAge = state.startAge + 1; document.getElementById('in-retireAge').value = state.retireAge; }
   if (state.endAge <= state.retireAge) { state.endAge = state.retireAge + 1; document.getElementById('in-endAge').value = state.endAge; }
   if (!keepSolved) invalidateSolvedTarget();
@@ -522,9 +639,13 @@ function updateAll(keepSolved = false) {
     .map((i) => `<div class="list-item"><span class="dot" style="background:${i.c}"></span><span>${i.t}</span></div>`)
     .join('');
 
-  drawFanChart();
-  drawHistogram();
   updatePlanner();
+  if (animate) {
+    playSimulationAnimation();
+  } else {
+    drawFanChart(1);
+    drawHistogram(1);
+  }
 }
 
 function renderEvents() {
@@ -581,7 +702,13 @@ document.getElementById('pl-invested').addEventListener('input', (e) => {
 
 document.getElementById('btn-real').addEventListener('click', () => { state.realValues = true; updateAll(true); });
 document.getElementById('btn-nominal').addEventListener('click', () => { state.realValues = false; updateAll(true); });
-document.getElementById('btn-reseed').addEventListener('click', () => { state.seed = Math.floor(Math.random() * 1e9); updateAll(); });
+document.getElementById('btn-reseed').addEventListener('click', () => { state.seed = Math.floor(Math.random() * 1e9); updateAll(false, true); });
+document.getElementById('btn-animate').addEventListener('click', playSimulationAnimation);
+document.getElementById('btn-paths').addEventListener('click', (e) => {
+  showSamplePaths = !showSamplePaths;
+  e.currentTarget.textContent = showSamplePaths ? 'Pfade: An' : 'Pfade: Aus';
+  drawFanChart(animProgress);
+});
 document.getElementById('btn-theme').addEventListener('click', toggleTheme);
 
 document.getElementById('btn-reset').addEventListener('click', () => {
@@ -688,16 +815,18 @@ document.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', ()
   Object.assign(state, p);
   setActivePreset(key);
   syncInputsFromState();
-  updateAll();
+  updateAll(false, true);
 }));
 
 // Fan Chart Mouse + Touch Tooltip
 const canvas = document.getElementById('fan-chart');
 const tooltip = document.getElementById('chart-tooltip');
 function handleFanPointer(clientX) {
-  if (!lastResult) return;
+  if (!lastResult || animProgress < 0.999) return;
   const rect = canvas.getBoundingClientRect();
-  const idx = Math.round(((clientX - rect.left - 68) / (rect.width - 84)) * (lastResult.ages.length - 1));
+  const padLeft = rect.width < 440 ? 54 : 68;
+  const plotW = rect.width - padLeft - 14;
+  const idx = Math.round(((clientX - rect.left - padLeft) / plotW) * (lastResult.ages.length - 1));
   if (idx < 0 || idx >= lastResult.ages.length) { hoverIdx = -1; tooltip.classList.add('hidden'); drawFanChart(); return; }
   hoverIdx = idx;
   drawFanChart();
@@ -722,7 +851,7 @@ function handleFanPointer(clientX) {
     ${snapHtml}${evHtml}`;
   tooltip.classList.remove('hidden');
   const tw = tooltip.offsetWidth || 225;
-  const xp = 68 + (idx / Math.max(1, lastResult.ages.length - 1)) * (rect.width - 84);
+  const xp = padLeft + (idx / Math.max(1, lastResult.ages.length - 1)) * plotW;
   tooltip.style.left = (xp + 14 + tw > rect.width ? Math.max(8, xp - tw - 14) : xp + 14) + 'px';
 }
 canvas.addEventListener('mousemove', (e) => handleFanPointer(e.clientX));
@@ -759,4 +888,4 @@ window.addEventListener('resize', () => { drawFanChart(); drawHistogram(); });
 syncThemeIcon();
 syncInputsFromState();
 renderEvents();
-updateAll();
+updateAll(false, true);

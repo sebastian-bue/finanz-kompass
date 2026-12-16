@@ -2,9 +2,16 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Finanz-Kompass" />
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
   <title>Finanz-Kompass — Realistisch sehen, was am Ende rauskommt</title>
   <meta name="description" content="In 60 Sekunden realistisch berechnen, was nach Inflation, deutschen Steuern und Börsenschwankungen wirklich rauskommt — ohne Fachchinesisch." />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script>
     (function(){
@@ -12,7 +19,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
   <style>
     .simple-wrap {
       max-width: 820px;
@@ -88,9 +95,20 @@
       gap: 22px;
       animation: fadeSlide 0.22s ease;
     }
-    @media (max-width: 520px) {
-      .step-card { padding: 20px 18px; }
-      .step-node { padding: 8px 8px; gap: 6px; }
+    @media (max-width: 560px) {
+      .simple-wrap { padding: 14px 12px 24px; gap: 14px; }
+      .step-card { padding: 20px 16px; gap: 18px; }
+      .step-node {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 8px 4px;
+        gap: 4px;
+      }
+      .step-node-label { font-size: 11px; }
+      .control-block { padding: 14px; }
+      .num-pill input { width: 78px; font-size: 16px; }
+      .nav-row .btn-lg { flex: 1; justify-content: center; }
     }
     @keyframes fadeSlide {
       from { opacity: 0; transform: translateY(6px); }
@@ -370,7 +388,7 @@
       </a>
 
       <div class="nav-controls">
-        <nav class="segmented" aria-label="Modus wechseln">
+        <nav class="segmented desktop-mode-nav" aria-label="Modus wechseln">
           <a href="einfach.html" class="active">Einfach</a>
           <a href="index.html">Profi / Quant</a>
         </nav>
@@ -590,11 +608,17 @@
       </div>
 
       <div>
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;font-size:12px;">
-          <strong>So wächst dein Depot (fahre mit Maus oder Finger über die Kurve)</strong>
-          <span class="muted">Blau = Median · Hellblau = mittlere 50 % (P25–P75) · Gestrichelt = eingezahlt</span>
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;">
+          <div>
+            <strong>So wächst dein Depot</strong>
+            <span class="muted"> · Blau = Median · Hellblau = P25–P75 · Gestrichelt = eingezahlt</span>
+          </div>
+          <button id="btn-replay-simple" type="button" class="btn btn-subtle" style="padding:4px 10px;">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            <span>Abspielen</span>
+          </button>
         </div>
-        <div style="position:relative;width:100%;height:250px;">
+        <div style="position:relative;width:100%;height:245px;">
           <canvas id="simple-chart" style="width:100%;height:100%;display:block;cursor:crosshair;touch-action:pan-y;"></canvas>
           <div id="simple-tooltip" class="tooltip hidden"></div>
         </div>
@@ -672,6 +696,9 @@
 
     let lastSim = null;
     let hoverIdx = -1;
+    let simpleAnimRaf = null;
+    let simpleAnimProgress = 1;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function roundDisp(v) {
       if (Math.abs(v) >= 1_000_000) return Math.round(v / 10000) * 10000;
@@ -803,7 +830,7 @@
         circle.textContent = s < n ? '✓' : String(s);
       });
       syncAllInputs();
-      if (n === 4) computeAndRender();
+      if (n === 4) computeAndRender(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -845,7 +872,40 @@
       return (grossAnnual - taxableAnnual * 0.26375) / 12;
     }
 
-    function computeAndRender() {
+    function stopSimpleAnim() {
+      if (simpleAnimRaf) { cancelAnimationFrame(simpleAnimRaf); simpleAnimRaf = null; }
+      simpleAnimProgress = 1;
+    }
+
+    function playSimpleAnim(medDisp, safeMonthly) {
+      stopSimpleAnim();
+      if (!lastSim || prefersReducedMotion) {
+        drawSimpleChart(1);
+        return;
+      }
+      const duration = 1200;
+      const startTime = performance.now();
+      function frame(now) {
+        const raw = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - raw, 3);
+        simpleAnimProgress = eased;
+        document.getElementById('res-median').textContent = fmtEUR(medDisp * eased);
+        document.getElementById('res-monthly-rent').textContent = `≈ ${fmtExact(safeMonthly * eased)} netto extra pro Monat`;
+        drawSimpleChart(eased);
+        if (raw < 1) simpleAnimRaf = requestAnimationFrame(frame);
+        else {
+          simpleAnimRaf = null;
+          simpleAnimProgress = 1;
+          document.getElementById('res-median').textContent = fmtEUR(medDisp);
+          document.getElementById('res-monthly-rent').textContent = `≈ ${fmtExact(safeMonthly)} netto extra pro Monat`;
+          drawSimpleChart(1);
+        }
+      }
+      simpleAnimRaf = requestAnimationFrame(frame);
+    }
+
+    function computeAndRender(animate = false) {
+      stopSimpleAnim();
       lastSim = runSimulation(buildSimConfig());
       const idx = lastSim.retireIdx;
       const med = lastSim.p50[idx];
@@ -902,10 +962,14 @@
         .map((txt, i) => `<div class="plan-item"><span class="plan-num">${i + 1}</span><span>${txt}</span></div>`)
         .join('');
 
-      drawSimpleChart();
+      if (animate) {
+        playSimpleAnim(medDisp, safeMonthly);
+      } else {
+        drawSimpleChart(1);
+      }
     }
 
-    function drawSimpleChart() {
+    function drawSimpleChart(progress = 1) {
       const canvas = document.getElementById('simple-chart');
       if (!canvas || !lastSim) return;
       const dpr = window.devicePixelRatio || 1;
@@ -918,26 +982,35 @@
 
       const cs = getComputedStyle(document.documentElement);
       const c1 = cs.getPropertyValue('--c1').trim();
+      const c2 = cs.getPropertyValue('--c2').trim();
       const c3 = cs.getPropertyValue('--c3').trim();
+      const err = cs.getPropertyValue('--error').trim();
       const fg = cs.getPropertyValue('--fg').trim();
       const card = cs.getPropertyValue('--card').trim();
       const muted = cs.getPropertyValue('--muted').trim();
       const border = cs.getPropertyValue('--border').trim();
 
       const W = rect.width, H = rect.height;
-      const pad = { top: 14, right: 16, bottom: 28, left: 66 };
+      const isCompact = W < 440;
+      const pad = { top: 14, right: 14, bottom: 28, left: isCompact ? 52 : 66 };
       const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
 
       const n = lastSim.retireIdx + 1;
+      const exactEnd = Math.max(0, Math.min(n - 1, progress * (n - 1)));
+      const fullIdx = Math.floor(exactEnd);
+      const frac = exactEnd - fullIdx;
+      const interp = (arr) => fullIdx >= n - 1 ? arr[n - 1] : arr[fullIdx] + (arr[fullIdx + 1] - arr[fullIdx]) * frac;
+
       let rawMax = 10000;
       for (let i = 0; i < n; i++) rawMax = Math.max(rawMax, lastSim.p75[i], lastSim.contrib[i]);
       const maxVal = niceAxisMax(rawMax * 1.06, 3);
 
       const xAt = (i) => pad.left + (i / Math.max(1, n - 1)) * plotW;
       const yAt = (v) => pad.top + plotH - (Math.max(0, v) / maxVal) * plotH;
+      const endX = xAt(exactEnd);
 
       ctx.clearRect(0, 0, W, H);
-      ctx.font = '12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+      ctx.font = `${isCompact ? 11 : 12}px -apple-system, BlinkMacSystemFont, system-ui, sans-serif`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
 
@@ -946,14 +1019,15 @@
         ctx.strokeStyle = border;
         ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
         ctx.fillStyle = muted;
-        const lbl = val >= 1e6 ? (val / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' Mio.' : Math.round(val / 1000) + 'k €';
-        ctx.fillText(t === 0 ? '0 €' : lbl, pad.left - 10, y);
+        const lbl = val >= 1e6 ? (val / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + (isCompact ? 'M' : ' Mio.') : Math.round(val / 1000) + (isCompact ? 'k' : 'k €');
+        ctx.fillText(t === 0 ? '0 €' : lbl, pad.left - 8, y);
       }
 
       // Soft P25-P75 band
       ctx.beginPath();
-      for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(lastSim.p75[i])) : ctx.lineTo(xAt(i), yAt(lastSim.p75[i]));
-      for (let i = n - 1; i >= 0; i--) ctx.lineTo(xAt(i), yAt(lastSim.p25[i]));
+      for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(lastSim.p75[i])) : ctx.lineTo(xAt(i), yAt(lastSim.p75[i]));
+      if (frac > 0) { ctx.lineTo(endX, yAt(interp(lastSim.p75))); ctx.lineTo(endX, yAt(interp(lastSim.p25))); }
+      for (let i = fullIdx; i >= 0; i--) ctx.lineTo(xAt(i), yAt(lastSim.p25[i]));
       ctx.closePath();
       ctx.fillStyle = c1;
       ctx.globalAlpha = 0.14;
@@ -965,8 +1039,9 @@
       grad.addColorStop(0, c1);
       grad.addColorStop(1, 'transparent');
       ctx.beginPath();
-      for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(lastSim.p50[i])) : ctx.lineTo(xAt(i), yAt(lastSim.p50[i]));
-      ctx.lineTo(xAt(n - 1), pad.top + plotH);
+      for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(lastSim.p50[i])) : ctx.lineTo(xAt(i), yAt(lastSim.p50[i]));
+      if (frac > 0) ctx.lineTo(endX, yAt(interp(lastSim.p50)));
+      ctx.lineTo(endX, pad.top + plotH);
       ctx.lineTo(xAt(0), pad.top + plotH);
       ctx.closePath();
       ctx.fillStyle = grad;
@@ -974,13 +1049,43 @@
       ctx.fill();
       ctx.globalAlpha = 1;
 
+      // Racing Sample Monte-Carlo Trajectories
+      const isAnim = progress < 0.999;
+      if (lastSim.samplePaths && lastSim.samplePaths.length) {
+        const p75Ret = lastSim.p75[lastSim.retireIdx];
+        const p25Ret = lastSim.p25[lastSim.retireIdx];
+        ctx.lineWidth = isAnim ? 1.2 : 0.9;
+        for (let k = 0; k < Math.min(22, lastSim.samplePaths.length); k++) {
+          const path = lastSim.samplePaths[k];
+          const retV = path[lastSim.retireIdx];
+          const col = retV >= p75Ret ? c2 : retV <= p25Ret ? err : c1;
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = isAnim ? 0.30 : 0.10;
+          ctx.beginPath();
+          for (let i = 0; i <= fullIdx; i++) {
+            const y = Math.max(pad.top, yAt(path[i]));
+            i === 0 ? ctx.moveTo(xAt(i), y) : ctx.lineTo(xAt(i), y);
+          }
+          const tipY = Math.max(pad.top, yAt(interp(path)));
+          if (frac > 0) ctx.lineTo(endX, tipY);
+          ctx.stroke();
+          if (isAnim && progress > 0.02) {
+            ctx.globalAlpha = 0.8;
+            ctx.fillStyle = col;
+            ctx.beginPath(); ctx.arc(endX, tipY, 2, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
       // Contributions dashed
       ctx.save();
       ctx.strokeStyle = c3;
       ctx.setLineDash([5, 4]);
       ctx.lineWidth = 2;
       ctx.beginPath();
-      for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(lastSim.contrib[i])) : ctx.lineTo(xAt(i), yAt(lastSim.contrib[i]));
+      for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(lastSim.contrib[i])) : ctx.lineTo(xAt(i), yAt(lastSim.contrib[i]));
+      if (frac > 0) ctx.lineTo(endX, yAt(interp(lastSim.contrib)));
       ctx.stroke();
       ctx.restore();
 
@@ -989,8 +1094,17 @@
       ctx.lineWidth = 3;
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      for (let i = 0; i < n; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(lastSim.p50[i])) : ctx.lineTo(xAt(i), yAt(lastSim.p50[i]));
+      for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(lastSim.p50[i])) : ctx.lineTo(xAt(i), yAt(lastSim.p50[i]));
+      const medTipY = yAt(interp(lastSim.p50));
+      if (frac > 0) ctx.lineTo(endX, medTipY);
       ctx.stroke();
+
+      if (isAnim && progress > 0.01) {
+        ctx.beginPath(); ctx.arc(endX, medTipY, 9, 0, Math.PI * 2);
+        ctx.fillStyle = c1; ctx.globalAlpha = 0.22; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(endX, medTipY, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = c1; ctx.fill(); ctx.strokeStyle = card; ctx.lineWidth = 2; ctx.stroke();
+      }
 
       ctx.fillStyle = muted;
       ctx.textAlign = 'center';
@@ -999,7 +1113,7 @@
         ctx.fillText(lastSim.ages[i] + ' J.', xAt(i), H - pad.bottom + 8);
       });
 
-      if (hoverIdx >= 0 && hoverIdx < n) {
+      if (!isAnim && hoverIdx >= 0 && hoverIdx < n) {
         const hx = xAt(hoverIdx);
         ctx.save(); ctx.strokeStyle = fg; ctx.globalAlpha = 0.28;
         ctx.beginPath(); ctx.moveTo(hx, pad.top); ctx.lineTo(hx, H - pad.bottom); ctx.stroke(); ctx.restore();
@@ -1044,8 +1158,12 @@
 
     document.getElementById('p-monthly').addEventListener('input', (e) => { state.monthly = Number(e.target.value); syncAllInputs(); computeAndRender(); });
     document.getElementById('p-retire').addEventListener('input', (e) => { state.retire = Number(e.target.value); syncAllInputs(); computeAndRender(); });
-    document.getElementById('p-crash').addEventListener('change', (e) => { state.crashShock = e.target.checked; computeAndRender(); });
-    document.querySelectorAll('[data-play-prof]').forEach((b) => b.addEventListener('click', () => { state.profile = b.getAttribute('data-play-prof'); syncAllInputs(); computeAndRender(); }));
+    document.getElementById('p-crash').addEventListener('change', (e) => { state.crashShock = e.target.checked; computeAndRender(true); });
+    document.querySelectorAll('[data-play-prof]').forEach((b) => b.addEventListener('click', () => { state.profile = b.getAttribute('data-play-prof'); syncAllInputs(); computeAndRender(true); }));
+    document.getElementById('btn-replay-simple').addEventListener('click', () => {
+      if (!lastSim) return;
+      playSimpleAnim(roundDisp(lastSim.p50[lastSim.retireIdx]), calcNetMonthly(lastSim));
+    });
 
     document.getElementById('btn-copy').addEventListener('click', async () => {
       if (!lastSim) return;
@@ -1067,10 +1185,12 @@
     const chartEl = document.getElementById('simple-chart');
     const tipEl = document.getElementById('simple-tooltip');
     function handleHover(clientX) {
-      if (!lastSim) return;
+      if (!lastSim || simpleAnimProgress < 0.999) return;
       const rect = chartEl.getBoundingClientRect();
+      const padLeft = rect.width < 440 ? 52 : 66;
+      const plotW = rect.width - padLeft - 14;
       const n = lastSim.retireIdx + 1;
-      const idx = Math.round(((clientX - rect.left - 66) / (rect.width - 82)) * (n - 1));
+      const idx = Math.round(((clientX - rect.left - padLeft) / plotW) * (n - 1));
       if (idx < 0 || idx >= n) { hoverIdx = -1; tipEl.classList.add('hidden'); drawSimpleChart(); return; }
       hoverIdx = idx;
       drawSimpleChart();
@@ -1084,7 +1204,7 @@
         <div class="tooltip-row tabular"><span style="color:var(--c2);">Davon Zinseszins:</span><span class="mono">+${fmtEUR(gainDisp)}</span></div>`;
       tipEl.classList.remove('hidden');
       const tw = tipEl.offsetWidth || 225;
-      const xp = 66 + (idx / Math.max(1, n - 1)) * (rect.width - 82);
+      const xp = padLeft + (idx / Math.max(1, n - 1)) * plotW;
       tipEl.style.left = (xp + 14 + tw > rect.width ? Math.max(8, xp - tw - 14) : xp + 14) + 'px';
     }
     chartEl.addEventListener('mousemove', (e) => handleHover(e.clientX));
@@ -1098,6 +1218,27 @@
     window.addEventListener('resize', () => { if (state.step === 4) drawSimpleChart(); });
 
     syncAllInputs();
+  </script>
+
+  <!-- Native iOS Bottom Tab Bar (Mobile < 640px) -->
+  <nav class="mobile-tabbar" aria-label="Mobile Navigation">
+    <a href="einfach.html" class="active">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+      <span>Einfach</span>
+    </a>
+    <a href="index.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+      <span>Profi</span>
+    </a>
+    <a href="paper.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span>Paper</span>
+    </a>
+  </nav>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(function(){});
+    }
   </script>
 </body>
 </html>

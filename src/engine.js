@@ -360,10 +360,18 @@ export function runSimulation(userCfg = {}) {
   const p90 = [];
   const contrib = [];
 
+  // Extract 30 representative individual paths for live Monte-Carlo trajectory animations
+  const sampleCount = Math.min(30, numPaths);
+  const sampleStep = Math.max(1, Math.floor(numPaths / sampleCount));
+  const samplePaths = Array.from({ length: sampleCount }, () => new Array(totalYears + 1));
+
   for (let y = 0; y <= totalYears; y++) {
     const defl = cfg.realValues ? Math.pow(1 + infl, y) : 1;
     ages.push(startAge + y);
     contrib.push(cfg.realValues ? contribRealByYear[y] : contribNomByYear[y]);
+    for (let k = 0; k < sampleCount; k++) {
+      samplePaths[k][y] = valuesByYear[y][k * sampleStep] / defl;
+    }
     const s = Float64Array.from(valuesByYear[y]).sort();
     p10.push(s[Math.floor(numPaths * 0.10)] / defl);
     p25.push(s[Math.floor(numPaths * 0.25)] / defl);
@@ -394,6 +402,7 @@ export function runSimulation(userCfg = {}) {
     p75,
     p90,
     contrib,
+    samplePaths,
     retireIdx,
     retireAge,
     endAge,

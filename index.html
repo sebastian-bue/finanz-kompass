@@ -2,9 +2,16 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Finanz-Kompass" />
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
   <title>Finanz-Kompass — Monte-Carlo, Fat Tails &amp; InvStG Simulator</title>
   <meta name="description" content="Offener Monte-Carlo Vermögens- & Ruhestands-Simulator mit Student-t Fat Tails, 2-Asset-Markowitz-Allokation, deutschem FIFO & Vorabpauschale (§§ 18, 20 InvStG)." />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script>
     (function(){
@@ -12,7 +19,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <!-- Sticky Frosted-Glass Apple Navbar -->
@@ -27,7 +34,7 @@
       </a>
 
       <div class="nav-controls">
-        <nav class="segmented" aria-label="Modus wechseln">
+        <nav class="segmented desktop-mode-nav" aria-label="Modus wechseln">
           <a href="einfach.html">Einfach</a>
           <a href="index.html" class="active">Profi / Quant</a>
         </nav>
@@ -122,6 +129,11 @@
           <p id="model-subtitle" class="section-sub">Student-t (ν = 5, Fat Tails) · Jährliches Rebalancing</p>
         </div>
         <div class="nav-controls">
+          <button id="btn-animate" type="button" class="btn" title="Monte-Carlo-Simulation animiert abspielen">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            <span>Animieren</span>
+          </button>
+          <button id="btn-paths" type="button" class="btn btn-subtle" title="30 einzelne Simulationspfade ein-/ausblenden">Pfade: An</button>
           <button id="btn-snapshot" type="button" class="btn">
             <span id="snapshot-dot" class="dot" style="margin-top:0;background:var(--muted)"></span>
             <span id="snapshot-label">Vergleich merken</span>
@@ -370,6 +382,27 @@
     </footer>
   </main>
 
-  <script type="module" src="src/app.js?v=2"></script>
+  <!-- Native iOS Bottom Tab Bar (Mobile < 640px) -->
+  <nav class="mobile-tabbar" aria-label="Mobile Navigation">
+    <a href="einfach.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+      <span>Einfach</span>
+    </a>
+    <a href="index.html" class="active">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+      <span>Profi</span>
+    </a>
+    <a href="paper.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span>Paper</span>
+    </a>
+  </nav>
+
+  <script type="module" src="src/app.js?v=3"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(function(){});
+    }
+  </script>
 </body>
 </html>

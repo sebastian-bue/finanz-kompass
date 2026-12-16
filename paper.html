@@ -2,9 +2,13 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Finanz-Kompass" />
   <title>Working Paper — Finanz-Kompass Quant</title>
   <meta name="description" content="Monte-Carlo-Analyse privater Altersvorsorge- und Entnahmestrategien mit Fat Tails, 2-Asset-Markowitz und deutschem Investmentsteuergesetz (§§ 18, 20 InvStG)." />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script>
     (function(){
@@ -12,7 +16,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
   <style>
     .paper-wrap {
       max-width: 820px;
@@ -95,7 +99,7 @@
         </div>
       </a>
       <div class="nav-controls">
-        <nav class="segmented">
+        <nav class="segmented desktop-mode-nav">
           <a href="einfach.html">Einfach</a>
           <a href="index.html">Profi / Quant</a>
           <a href="paper.html" class="active">Paper</a>
@@ -207,6 +211,22 @@
       <a href="einfach.html">Einfach-Modus</a> · <a href="index.html">Profi / Quant-Modus</a> · <a href="https://github.com/sebastian-bue/finanz-kompass" target="_blank" rel="noopener">GitHub-Repository &amp; Code</a>
     </footer>
   </main>
+
+  <!-- Native iOS Bottom Tab Bar (Mobile < 640px) -->
+  <nav class="mobile-tabbar" aria-label="Mobile Navigation">
+    <a href="einfach.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+      <span>Einfach</span>
+    </a>
+    <a href="index.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+      <span>Profi</span>
+    </a>
+    <a href="paper.html" class="active">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span>Paper</span>
+    </a>
+  </nav>
 
   <script>
     function syncIcon() {
