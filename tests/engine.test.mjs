@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRng, getTeilfreistellung, runSimulation, solveTargetSaving } from '../src/engine.js';
+
+test('§ 20 InvStG Teilfreistellung thresholds', () => {
+  assert.equal(getTeilfreistellung(1.0), 0.30);
+  assert.equal(getTeilfreistellung(0.51), 0.30);
+  assert.equal(getTeilfreistellung(0.50), 0.15);
+  assert.equal(getTeilfreistellung(0.25), 0.15);
+  assert.equal(getTeilfreistellung(0.24), 0.0);
+});
+
+test('PRNG determinism and Student-t standardization', () => {
+  const rng1 = createRng(12345);
+  const rng2 = createRng(12345);
+  for (let i = 0; i < 20; i++) {
+    assert.equal(rng1.normal(), rng2.normal());
+  }
+
+  // Empirical variance of standardized Student-t(nu=5) should be close to 1.0
+  const rngT = createRng(999);
+  const N = 20000;
+  let sum = 0, sum2 = 0;
+  for (let i = 0; i < N; i++) {
+    const x = rngT.studentTStd(5);
+    sum += x;
+    sum2 += x * x;
+  }
+  const mean = sum / N;
+  const variance = sum2 / N - mean * mean;
+  assert.ok(Math.abs(mean) < 0.05, `Expected mean near 0, got ${mean}`);
+  assert.ok(variance > 0.85 && variance < 1.15, `Expected variance near 1, got ${variance}`);
+});
+
+test('Higher TER strictly lowers median retirement wealth', () => {
+  const lowTer = runSimulation({ numPaths: 500, ter: 0.2, seed: 42 });
+  const highTer = runSimulation({ numPaths: 500, ter: 1.5, seed: 42 });
+  assert.ok(lowTer.p50[lowTer.retireIdx] > highTer.p50[highTer.retireIdx]);
+});
+
+test('German tax lowers survival rate compared to gross simulation', () => {
+  const gross = runSimulation({ numPaths: 500, taxEnabled: false, seed: 42 });
+  const net = runSimulation({ numPaths: 500, taxEnabled: true, fifo: true, vorabpauschale: true, seed: 42 });
+  assert.ok(gross.survivalRate >= net.survivalRate);
+  assert.ok(net.medianTaxReal > 0);
+});
+
+test('solveTargetSaving finds a rate achieving >= 90% survival', () => {
+  const cfg = { numPaths: 300, monthlyWithdrawal: 1200, seed: 42 };
+  const target = solveTargetSaving(cfg, 90, 3000);
+  const res = runSimulation({ ...cfg, monthlySaving: target });
+  assert.ok(res.survivalRate >= 90, `Expected >= 90% survival at ${target} EUR, got ${res.survivalRate}%`);
+});

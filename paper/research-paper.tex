@@ -1,0 +1,161 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+
+\geometry{margin=2.5cm}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\title{\textbf{Sequence-of-Returns-Risiko, Fat Tails und deutsche Investmentbesteuerung (\S\S\,18, 20 InvStG):}\\
+\large Eine Monte-Carlo-Analyse privater Altersvorsorge- und Entnahmestrategien mit praktischem Umsetzungsleitfaden}
+\author{Working Paper (Reproduzierbare Simulationsstudie)}
+\date{Dezember 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Standardmodelle der privaten Altersvorsorge stützen sich häufig auf deterministische Durchschnittsrenditen oder normalverteilte Log-Renditen und vernachlässigen institutionelle Friktionen des deutschen Steuerrechts. Dieses Working Paper entwickelt ein integriertes, reproduzierbares Monte-Carlo-Simulationsmodell ($N = 10.000$ Pfade über einen 60-jährigen Lebenszyklus), das \textbf{Fat Tails} (standardisierte Student-$t$-Verteilung mit $\nu = 5$), eine \textbf{korrelierte 2-Asset-Portfolioallokation} (Aktien/Anleihen mit jährlichem Rebalancing), das \textbf{deutsche FIFO-Prinzip} sowie die \textbf{Vorabpauschale und Teilfreistellung nach \S\S\,18, 20 InvStG} abbildet. Die Ergebnisse quantifizieren vier zentrale Effekte: (1)~Ein Sequence-of-Returns-Crash ($-35\,\%$) vor Renteneintritt reduziert das reale Median-Rentenvermögen um $37{,}9\,\%$ und senkt die 25-jährige Survival Rate um $24{,}2$ Prozentpunkte. (2)~Eine 80/20-Allokation ($\rho = -0{,}2$) hebt den CVaR~5\,\% um $+17{,}6\,\%$ und senkt den Median-Drawdown von $29{,}6\,\%$ auf $21{,}3\,\%$, während ein Korrelationsbruch auf $\rho = +0{,}4$ im 60/40-Portfolio den CVaR~5\,\% um $11{,}4\,\%$ schmälert. (3)~Die deutsche Investmentbesteuerung mindert die Survival Rate um $8{,}46$ Prozentpunkte (FIFO: $+4.426\,\text{€}$ reale Mehrsteuer; Vorabpauschale: $-12.597\,\text{€}$ Median-Endvermögen). (4)~Eine TER von $1{,}50\,\%$ statt $0{,}20\,\%$ vernichtet $23{,}4\,\%$ des realen Median-Rentenkapitals ($-107.533\,\text{€}$). Abschließend werden die quantitativen Befunde in einen konkreten 5-Schritte-Finanzplan für Privatanleger übersetzt.
+\end{abstract}
+
+\noindent\textbf{JEL-Klassifikation:} G11, G51, H24\\
+\textbf{Schlagwörter:} Monte-Carlo-Simulation, Student-$t$-Verteilung, Sequence-of-Returns-Risiko, CVaR, InvStG, FIFO, Vorabpauschale, Private Finanzplanung
+
+\section{Einleitung und Problemstellung}
+Die wachsende Rentenlücke im umlagefinanzierten deutschen Rentensystem erfordert eine systematische, kapitalgedeckte private Vorsorge. Einfache Zinseszinsrechner erzeugen jedoch häufig trügerische Sicherheit, da sie drei wesentliche Realitätsfaktoren ausblenden: (1)~nicht-normalverteilte Renditen mit dicken Rändern (\emph{Fat Tails}) sowie das Reihenfolgerisiko (\emph{Sequence-of-Returns-Risiko}, Bengen 1994), (2)~regimeabhängige Korrelationen zwischen Aktien und Anleihen (Markowitz 1952) und (3)~spezifische Friktionen des deutschen Investmentsteuergesetzes (InvStG) wie Teilfreistellung (\S\,20 InvStG), Vorabpauschale (\S\,18 InvStG) und FIFO-Verbrauchsfolge.
+
+Dieses Paper verbindet eine rigorose 10.000-Pfad-Monte-Carlo-Analyse mit einem direkt anwendbaren Finanzplanungs-Leitfaden sowie einem begleitenden interaktiven Simulator (\texttt{finanz-kompass.html}).
+
+\section{Mathematisches Modell}
+
+\subsection{Stochastischer Renditeprozess (GBM vs.\ Student-$t$)}
+Für zwei korrelierte Assetklassen --- Aktien ($E$) und Anleihen ($B$) --- werden pro Jahr $t$ zwei unabhängige standardisierte Innovationen $\epsilon_{1,t}, \epsilon_{2,t}$ mit $\mathbb{E}[\epsilon] = 0$ und $\operatorname{Var}(\epsilon) = 1$ erzeugt. Während die Geometrische Brownsche Bewegung (GBM) auf $\epsilon \sim \mathcal{N}(0,1)$ basiert, nutzt das Fat-Tail-Modell eine auf Einheitsvarianz skalierte Student-$t$-Verteilung mit $\nu = 5$ Freiheitsgraden (Exzess-Kurtosis $\kappa = 6$):
+\begin{equation}
+  T_{\text{std}} = \frac{Z}{\sqrt{\chi^2_\nu / \nu}} \cdot \sqrt{\frac{\nu - 2}{\nu}}, \qquad Z \sim \mathcal{N}(0,1).
+\end{equation}
+Mittels Cholesky-Zerlegung und Korrelationskoeffizient $\rho \in [-1,1]$ ergeben sich $X_{E,t} = \epsilon_{1,t}$ und $X_{B,t} = \rho\epsilon_{1,t} + \sqrt{1-\rho^2}\,\epsilon_{2,t}$. Die diskreten Jahresrenditen nach laufenden Fondskosten ($\text{TER}$) lauten:
+\begin{equation}
+  R_{k,t} = \exp\!\left(\ln(1 + \mu_k - \text{TER}) - \frac{1}{2}\sigma_k^2 + \sigma_k X_{k,t}\right) - 1, \qquad k \in \{E, B\}.
+\end{equation}
+Bei jährlichem Rebalancing resultiert die Portfoliorendite $R_{P,t} = w_E R_{E,t} + (1 - w_E) R_{B,t}$.
+
+\subsection{Deutsche Besteuerung (\S\S\,18, 19, 20 InvStG) und FIFO}
+Die Teilfreistellung $\text{TFS}(w_E)$ richtet sich nach der Aktienquote: $30\,\%$ ab $w_E \ge 0{,}51$, $15\,\%$ für $0{,}25 \le w_E < 0{,}51$ und $0\,\%$ darunter. Mit Abgeltungssteuer inkl.\ Solidaritätszuschlag ($\tau_0 = 26{,}375\,\%$) gilt $\tau_{\text{eff}} = \tau_0 (1 - \text{TFS})$.
+
+In positiven Renditejahren der Ansparphase wird die Vorabpauschale (\S\,18 InvStG) auf Basis von $70\,\%$ des Basisertrags ($r_{\text{Basis}} = 2{,}5\,\%$) gedeckelt auf den Jahresgewinn berechnet, um den Sparer-Pauschbetrag ($F = 1.000\,\text{€}$) gemindert und versteuert; die versteuerte Vorabpauschale erhöht gem.\ \S\,19 InvStG die steuerliche Kostenbasis. Jeder Sparjahrgang wird als separates Los $(V_j, C_j)$ geführt und in der Entnahmephase streng nach dem FIFO-Prinzip liquidiert, um die inflationsangepasste Netto-Entnahme $E_{\text{netto},t} = 12 e_0 (1+\pi)^t$ darzustellen.
+
+\section{Experimentelles Design}
+Alle Simulationen wurden mit $N = 10.000$ Pfaden und festem Seed (\texttt{20261216}) durchgeführt. Basiskalibrierung: Alter $30 \to 65 \to 90$, Startkapital $15.000\,\text{€}$, Sparrate $500\,\text{€}$/Monat ($+2{,}0\,\%$ Dynamik p.a.), Netto-Entnahme $1.800\,\text{€}$/Monat (real), $\mu_E = 7{,}5\,\%$, $\sigma_E = 16\,\%$, $\mu_B = 3{,}2\,\%$, $\sigma_B = 6\,\%$, Inflation $\pi = 2{,}2\,\%$, $\text{TER} = 0{,}20\,\%$. Alle Geldbeträge werden inflationsbereinigt (heutige Kaufkraft) ausgewiesen.
+
+\section{Empirische Ergebnisse}
+
+\begin{table}[htbp]
+\centering
+\caption{Experiment 1: Verteilungsrisiko (GBM vs.\ Student-$t$) und Sequence-of-Returns-Crash (100\,\% Aktien)}
+\label{tab:exp1}
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Szenario & Median Rente & P10 Rente & CVaR 5\,\% & Survival & Med.\ MDD & P90 MDD & Sharpe \\
+\midrule
+GBM (Normalverteilung) & 465.167\,\text{€} & 214.569\,\text{€} & 142.401\,\text{€} & 55,28\,\% & $-30{,}1\,\%$ & $-46{,}0\,\%$ & 0,27 \\
+\textbf{Student-$t$ ($\nu=5$)} & \textbf{459.473\,\text{€}} & \textbf{213.339\,\text{€}} & \textbf{139.169\,\text{€}} & \textbf{55,14\,\%} & \textbf{$-29{,}6\,\%$} & \textbf{$-48{,}5\,\%$} & \textbf{0,27} \\
+GBM + Crash ($-35\,\%$) & 290.275\,\text{€} & 136.962\,\text{€} & 94.304\,\text{€} & 31,44\,\% & $-43{,}1\,\%$ & $-58{,}1\,\%$ & 0,19 \\
+\textbf{Student-$t$ + Crash} & \textbf{285.369\,\text{€}} & \textbf{137.344\,\text{€}} & \textbf{94.370\,\text{€}} & \textbf{30,95\,\%} & \textbf{$-42{,}1\,\%$} & \textbf{$-58{,}2\,\%$} & \textbf{0,18} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Experiment 2: 2-Asset-Markowitz-Allokation und Korrelationsbruch ($\rho = -0{,}2$ vs.\ $+0{,}4$, Student-$t$)}
+\label{tab:exp2}
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Allokation ($\rho$) & TFS & Median Rente & CVaR 5\,\% & Survival & Med.\ MDD & P90 MDD & Sharpe \\
+\midrule
+100/0 & 30\,\% & 459.473\,\text{€} & 139.169\,\text{€} & \textbf{55,14\,\%} & $-29{,}6\,\%$ & $-48{,}5\,\%$ & 0,27 \\
+80/20 ($\rho = -0{,}2$) & 30\,\% & 418.968\,\text{€} & 163.666\,\text{€} & 48,32\,\% & $-21{,}3\,\%$ & $-36{,}7\,\%$ & 0,28 \\
+60/40 ($\rho = -0{,}2$) & 30\,\% & 373.769\,\text{€} & 186.179\,\text{€} & 34,16\,\% & $-13{,}9\,\%$ & $-24{,}8\,\%$ & 0,28 \\
+40/60 ($\rho = -0{,}2$) & 15\,\% & 324.750\,\text{€} & \textbf{199.440\,\text{€}} & 9,88\,\% & $-8{,}1\,\%$ & $-15{,}1\,\%$ & 0,28 \\
+\midrule
+80/20 ($\rho = +0{,}4$) & 30\,\% & 411.910\,\text{€} & 153.103\,\text{€} & 46,66\,\% & $-23{,}4\,\%$ & $-39{,}8\,\%$ & 0,26 \\
+60/40 ($\rho = +0{,}4$) & 30\,\% & 365.242\,\text{€} & 164.887\,\text{€} & 33,09\,\% & $-17{,}7\,\%$ & $-31{,}1\,\%$ & 0,25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Experiment 3: Deutsche Steuerfriktionen (100\,\% Aktien, Student-$t$)}
+\label{tab:exp3}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Steuer-Modellierung & Median Rente & Survival Rate & $\Delta$ Survival & Median Steuer (real) \\
+\midrule
+Brutto (ohne Steuern) & 472.070\,\text{€} & 63,60\,\% & --- & 0\,\text{€} \\
+Abgeltungssteuer ($\varnothing$-Kosten, ohne VP) & 472.070\,\text{€} & 56,01\,\% & $-7{,}59$\,pp & 95.814\,\text{€} \\
+Abgeltungssteuer (FIFO, ohne VP) & 472.070\,\text{€} & 55,57\,\% & $-8{,}03$\,pp & 100.240\,\text{€} \\
+\textbf{Vollmodell (FIFO + Vorabpauschale)} & \textbf{459.473\,\text{€}} & \textbf{55,14\,\%} & \textbf{$-8{,}46$\,pp} & \textbf{101.385\,\text{€}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Experiment 4: TER-Kostenbremse und Entnahme-Sensitivität (Student-$t$, FIFO + VP)}
+\label{tab:exp4}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Kostenregime \& Netto-Entnahme & Median Rente & CVaR 5\,\% & Survival Rate & Sharpe \\
+\midrule
+ETF (0,20\,\% TER) $\cdot$ 1.500\,\text{€}/Mon. & 459.473\,\text{€} & 139.169\,\text{€} & \textbf{64,75\,\%} & 0,27 \\
+ETF (0,20\,\% TER) $\cdot$ 1.800\,\text{€}/Mon. & 459.473\,\text{€} & 139.169\,\text{€} & 55,14\,\% & 0,27 \\
+ETF (0,20\,\% TER) $\cdot$ 2.200\,\text{€}/Mon. & 459.473\,\text{€} & 139.169\,\text{€} & 43,81\,\% & 0,27 \\
+Aktiver Fonds (1,50\,\% TER) $\cdot$ 1.500\,\text{€}/Mon. & 351.940\,\text{€} & 113.552\,\text{€} & 43,67\,\% & 0,19 \\
+\textbf{Aktiver Fonds (1,50\,\% TER) $\cdot$ 1.800\,\text{€}/Mon.} & \textbf{351.940\,\text{€}} & \textbf{113.552\,\text{€}} & \textbf{33,66\,\%} & \textbf{0,19} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Diskussion und Modellgrenzen}
+Die Ergebnisse belegen, dass laufende Fondskosten (Experiment~4: $-23{,}4\,\%$ Median-Endvermögen bei $1{,}50\,\%$ statt $0{,}20\,\%$ TER) und das Sequence-of-Returns-Risiko (Experiment~1: $-24{,}2$\,pp Survival Rate) die dominierenden Risikotreiber privater Altersvorsorge sind. Gleichzeitig zeigt Experiment~2 den Zielkonflikt zwischen Drawdown-Reduktion und Langlebigkeitsrisiko sowie die Anfälligkeit klassischer Mischportfolios bei positiven Aktien-Anleihen-Korrelationen. Limitationen des Modells liegen in der konstanten Volatilität (kein GARCH-Clustering), der deterministischen Inflation sowie dem Verzicht auf dynamische Entnahmeregeln (Guardrails).
+
+\section{Praxis-Leitfaden: Finanzen systematisch in den Griff bekommen}
+Aus den empirischen Ergebnissen lassen sich fünf unmittelbar umsetzbare Regeln für die eigene Finanzplanung ableiten (direkt überprüfbar im Tab \emph{„Mein Finanz-Plan“} des begleitenden Simulators):
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Liquidität zuerst (Notgroschen):} Vor dem Kapitalmarkt-Einstieg mindestens 3~Monats-Fixkosten liquide auf dem Tagesgeldkonto parken, um Zwangsverkäufe in Drawdown-Phasen (bis $-48{,}5\,\%$ P90 MDD) kategorisch auszuschließen.
+  \item \textbf{Kosten rigoros deckeln ($\text{TER} \le 0{,}25\,\%$):} Da $1{,}30$\,pp Mehrkosten über 35~Jahre fast ein Viertel des realen Vermögens vernichten, bilden breit gestreute Welt-ETFs das kostenoptimale Kerninvestment.
+  \item \textbf{51-\%-Schwelle (\S\,20 InvStG) beachten:} Wer risikoärmer anlegen will, sollte Aktien-ETF ($\ge 51\,\%$ Aktienquote $\Rightarrow 30\,\%$ Teilfreistellung) und sicheren Baustein (Tagesgeld/Kurzlaufende Anleihen) getrennt halten, statt in einen Mischfonds unter $51\,\%$ Aktienquote zu wechseln.
+  \item \textbf{Ziel-Sparrate rückwärts berechnen ($\ge 90\,\%$ Survival Rate):} Statt nach Bauchgefühl zu sparen, sollte die monatliche Sparrate per Monte-Carlo-Rückwärtsrechnung auf eine Überlebenswahrscheinlichkeit von mindestens $90\,\%$ kalibriert und jährlich mit Gehaltssteigerungen dynamisiert werden.
+  \item \textbf{Steuerstundung trotz FIFO (Mehr-ETF-Strategie):} Um den quantifizierten FIFO-Nachteil in den ersten Rentenjahren abzumildern, kann alle 10~Jahre ein neuer, kostengünstiger Welt-ETF (auf einen anderen Index/ISIN) bespart werden, sodass im Ruhestand zuerst die jüngsten Tranchen mit geringerem Gewinnanteil verkauft werden.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{bengen1994} Bengen, W.~P. (1994). Determining Withdrawal Rates Using Historical Data. \emph{Journal of Financial Planning}, 7(4), 171--180.
+\bibitem{cooley1998} Cooley, P.~L., Hubbard, C.~M., \& Walz, D.~T. (1998). Retirement Savings: Choosing a Withdrawal Rate That Is Sustainable. \emph{AAII Journal}, 20(2), 16--21.
+\bibitem{glasserman2004} Glasserman, P. (2004). \emph{Monte Carlo Methods in Financial Engineering}. Springer.
+\bibitem{invstg} Investmentsteuergesetz (InvStG) vom 19.~Juli 2016 (BGBl.\ I S.~1730), \S\S\,18--20.
+\bibitem{markowitz1952} Markowitz, H. (1952). Portfolio Selection. \emph{The Journal of Finance}, 7(1), 77--91.
+\bibitem{rockafellar2000} Rockafellar, R.~T., \& Uryasev, S. (2000). Optimization of Conditional Value-at-Risk. \emph{Journal of Risk}, 2(3), 21--41.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finanz-Kompass Quant — Monte-Carlo, Fat Tails &amp; InvStG Simulator</title>
+  <meta name="description" content="Offener Monte-Carlo Vermögens- & Ruhestands-Simulator mit Student-t Fat Tails, 2-Asset-Markowitz-Allokation, deutschem FIFO & Vorabpauschale (§§ 18, 20 InvStG)." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="logo">FQ</div>
+        <div>
+          <h1>Finanz-Kompass Quant</h1>
+          <p>Monte-Carlo (GBM &amp; Student-t) · 2-Asset-Markowitz · FIFO &amp; Vorabpauschale (§§ 18, 20 InvStG)</p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="segmented">
+          <button id="btn-real" type="button" class="active">Kaufkraft heute</button>
+          <button id="btn-nominal" type="button">Nominal (€)</button>
+        </div>
+        <button id="btn-snapshot" type="button" class="btn">
+          <span id="snapshot-dot" class="dot" style="margin-top:0;background:var(--muted)"></span>
+          <span id="snapshot-label">Vergleich merken</span>
+        </button>
+        <button id="btn-reseed" type="button" class="btn">Neu würfeln</button>
+        <button id="btn-theme" type="button" class="btn" title="Hell/Dunkel umschalten">Theme</button>
+        <button id="btn-export" type="button" class="btn btn-primary">CSV-Export</button>
+      </div>
+    </header>
+
+    <!-- Study Presets -->
+    <div class="presets">
+      <span>Studien-Szenarien:</span>
+      <button data-preset="baseline" class="pill">100 % Aktien (Student-t)</button>
+      <button data-preset="markowitz8020" class="pill">80/20 Portfolio (ρ = −0,2)</button>
+      <button data-preset="corr2022" class="pill">60/40 Korrelationsschock (ρ = +0,4)</button>
+      <button data-preset="crash" class="pill">Sequence-Crash (−35 %)</button>
+      <button data-preset="activefund" class="pill">Aktiver Fonds (1,5 % TER)</button>
+    </div>
+
+    <!-- KPI Grid -->
+    <section class="kpi-grid">
+      <div class="card kpi">
+        <div class="kpi-top"><span>Median (Rente)</span><span id="kpi-retire-age" class="mono">65 J.</span></div>
+        <div id="kpi-median" class="kpi-val tabular">—</div>
+        <div id="kpi-delta" class="kpi-sub tabular hidden"></div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><span>Survival Rate</span><span id="kpi-end-age" class="mono">bis 90</span></div>
+        <div id="kpi-survival" class="kpi-val tabular">—</div>
+        <div id="kpi-withdrawal-info" class="kpi-sub">—</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><span>CVaR 5 % (Tail)</span></div>
+        <div id="kpi-cvar" class="kpi-val tabular">—</div>
+        <div class="kpi-sub">Ø schlechteste 5 %</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><span>Max Drawdown</span></div>
+        <div id="kpi-mdd" class="kpi-val tabular">—</div>
+        <div id="kpi-mdd-p90" class="kpi-sub tabular">P90: —</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><span>Sharpe Ratio</span></div>
+        <div id="kpi-sharpe" class="kpi-val tabular">—</div>
+        <div id="kpi-tfs-info" class="kpi-sub">TFS: 30 %</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><span>Steuerlast (real)</span></div>
+        <div id="kpi-tax" class="kpi-val tabular">—</div>
+        <div id="kpi-tax-mode" class="kpi-sub">FIFO + VP</div>
+      </div>
+    </section>
+
+    <!-- Main Fan Chart -->
+    <section class="card card-pad">
+      <div class="chart-header">
+        <div>
+          <h2>Monte-Carlo Vermögenspfade (1.000 Echtzeit-Simulationen)</h2>
+          <p id="model-subtitle">Student-t (ν = 5, Fat Tails) · Jährliches Rebalancing</p>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch-line" style="background:var(--c1)"></span>Median (P50)</span>
+          <span class="legend-item"><span class="swatch-box" style="background:var(--c1);opacity:0.35"></span>P25–P75</span>
+          <span class="legend-item"><span class="swatch-box" style="background:var(--c1);opacity:0.15"></span>P10–P90</span>
+          <span class="legend-item"><span class="swatch-dash" style="border-color:var(--c3)"></span>Einzahlungen</span>
+          <span id="legend-snapshot" class="legend-item hidden"><span class="swatch-dash" style="border-color:var(--c4)"></span>Vergleich</span>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="fan-chart"></canvas>
+        <div id="chart-tooltip" class="tooltip hidden"></div>
+      </div>
+    </section>
+
+    <!-- Lower Split -->
+    <div class="split">
+      <!-- Controls Card -->
+      <section class="card">
+        <div class="tabs">
+          <button data-tab="planner" class="tab-btn active">Mein Finanz-Plan</button>
+          <button data-tab="portfolio" class="tab-btn">Portfolio &amp; Modell</button>
+          <button data-tab="saving" class="tab-btn">Ansparphase</button>
+          <button data-tab="tax" class="tab-btn">Steuern (InvStG)</button>
+          <button data-tab="retire" class="tab-btn">Ruhestand</button>
+          <button data-tab="events" class="tab-btn">Events (<span id="events-badge">0</span>)</button>
+        </div>
+
+        <div class="card-pad">
+          <!-- Tab: Mein Finanz-Plan -->
+          <div id="panel-planner" class="tab-panel" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="form-grid cols-3">
+              <div>
+                <div class="field-head"><label for="pl-income">Nettoeinkommen (€/Mon.)</label></div>
+                <input id="pl-income" type="number" min="0" step="100" value="2800" class="mono tabular" />
+              </div>
+              <div>
+                <div class="field-head"><label for="pl-fixed">Fixkosten (€/Mon.)</label></div>
+                <input id="pl-fixed" type="number" min="0" step="50" value="1600" class="mono tabular" />
+              </div>
+              <div>
+                <div class="field-head"><label for="pl-cash">Aktueller Notgroschen (€)</label></div>
+                <input id="pl-cash" type="number" min="0" step="500" value="5000" class="mono tabular" />
+              </div>
+            </div>
+
+            <div class="form-grid cols-3">
+              <div class="mini-box">
+                <div class="muted">Freies Budget / Sparquote</div>
+                <div id="pl-budget-out" class="big tabular">—</div>
+              </div>
+              <div class="mini-box">
+                <div class="muted">Notgroschen (3× Fixkosten)</div>
+                <div id="pl-emergency-out" class="big tabular">—</div>
+              </div>
+              <div class="mini-box">
+                <div class="muted">Ziel-Sparrate (≥ 90 %)</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:3px;">
+                  <span id="pl-target-out" class="big tabular" style="margin:0;">—</span>
+                  <button id="btn-solve-target" type="button" class="btn btn-primary" style="padding:3px 8px;">Berechnen</button>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button id="btn-apply-budget" type="button" class="btn">50 % vom freien Budget als Sparrate</button>
+              <button id="btn-apply-target" type="button" class="btn btn-primary hidden">Ziel-Sparrate übernehmen</button>
+              <button id="btn-reset" type="button" class="btn" style="margin-left:auto;">Zurücksetzen</button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <strong style="font-size:12px;">Persönliche Aktions-Checkliste</strong>
+              <div id="pl-checklist" style="display:flex;flex-direction:column;gap:6px;"></div>
+            </div>
+          </div>
+
+          <!-- Tab: Portfolio -->
+          <div id="panel-portfolio" class="tab-panel hidden" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="form-grid cols-2">
+              <div>
+                <div class="field-head"><label for="in-equityWeight">Aktien / Anleihen</label><span id="val-equityWeight" class="mono tabular">100 % / 0 %</span></div>
+                <input id="in-equityWeight" type="range" min="0" max="100" step="5" value="100" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-rho">Korrelation (ρ)</label><span id="val-rho" class="mono tabular">−0,20</span></div>
+                <input id="in-rho" type="range" min="-0.6" max="0.8" step="0.1" value="-0.2" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-muEquity">Aktien-Rendite μ (nom.)</label><span id="val-muEquity" class="mono tabular">7,5 %</span></div>
+                <input id="in-muEquity" type="range" min="2" max="12" step="0.25" value="7.5" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-sigmaEquity">Aktien-Volatilität σ</label><span id="val-sigmaEquity" class="mono tabular">16,0 %</span></div>
+                <input id="in-sigmaEquity" type="range" min="5" max="30" step="1" value="16" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-ter">Fondskosten (TER)</label><span id="val-ter" class="mono tabular">0,20 %</span></div>
+                <input id="in-ter" type="range" min="0" max="2.5" step="0.05" value="0.2" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-inflation">Inflation π p.a.</label><span id="val-inflation" class="mono tabular">2,2 %</span></div>
+                <input id="in-inflation" type="range" min="0" max="6" step="0.1" value="2.2" />
+              </div>
+            </div>
+            <div class="form-grid cols-2">
+              <label class="check-card">
+                <input id="in-fatTails" type="checkbox" checked />
+                <div><strong>Fat Tails (Student-t, ν = 5)</strong><span class="muted">Exzess-Kurtosis = 6 für realistische Extremereignisse</span></div>
+              </label>
+              <label class="check-card">
+                <input id="in-crashShock" type="checkbox" />
+                <div><strong>Sequence-Crash (−35 %)</strong><span class="muted">Aktiencrash 1 Jahr vor Renteneintritt</span></div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Tab: Ansparphase -->
+          <div id="panel-saving" class="tab-panel hidden">
+            <div class="form-grid cols-2">
+              <div>
+                <div class="field-head"><label for="in-startAge">Aktuelles Alter</label><span id="val-startAge" class="mono tabular">30 Jahre</span></div>
+                <input id="in-startAge" type="range" min="18" max="65" step="1" value="30" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-retireAge">Ruhestands-Alter</label><span id="val-retireAge" class="mono tabular">65 Jahre</span></div>
+                <input id="in-retireAge" type="range" min="35" max="75" step="1" value="65" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-initialCapital">Startkapital</label><span id="val-initialCapital" class="mono tabular">15.000 €</span></div>
+                <input id="in-initialCapital" type="range" min="0" max="500000" step="2500" value="15000" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-monthlySaving">Monatliche Sparrate</label><span id="val-monthlySaving" class="mono tabular">500 €</span></div>
+                <input id="in-monthlySaving" type="range" min="0" max="5000" step="50" value="500" />
+              </div>
+              <div class="span-2">
+                <div class="field-head"><label for="in-savingGrowth">Sparraten-Dynamisierung p.a.</label><span id="val-savingGrowth" class="mono tabular">2,0 %</span></div>
+                <input id="in-savingGrowth" type="range" min="0" max="6" step="0.5" value="2" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Steuern -->
+          <div id="panel-tax" class="tab-panel hidden" style="display:flex;flex-direction:column;gap:10px;">
+            <label class="check-card">
+              <input id="in-taxEnabled" type="checkbox" checked />
+              <div><strong>Deutsche Abgeltungssteuer (§ 20 InvStG)</strong><span class="muted">26,375 % inkl. Soli, 1.000 € Sparer-Pauschbetrag, automatische Teilfreistellung (≥ 51 % → 30 %, ≥ 25 % → 15 %)</span></div>
+            </label>
+            <label class="check-card">
+              <input id="in-fifo" type="checkbox" checked />
+              <div><strong>Exaktes FIFO-Tranchen-Tracking</strong><span class="muted">Jeder Sparjahrgang bildet ein eigenes Los; bei Entnahme werden die ältesten Anteile zuerst verkauft.</span></div>
+            </label>
+            <label class="check-card">
+              <input id="in-vorabpauschale" type="checkbox" checked />
+              <div><strong>Vorabpauschale (§ 18 InvStG, Basiszins 2,5 %)</strong><span class="muted">Jährliche Vorabbesteuerung inkl. §-19-Anrechnung auf die Kostenbasis.</span></div>
+            </label>
+          </div>
+
+          <!-- Tab: Ruhestand -->
+          <div id="panel-retire" class="tab-panel hidden">
+            <div class="form-grid cols-2">
+              <div>
+                <div class="field-head"><label for="in-monthlyWithdrawal">Netto-Entnahme / Monat (real)</label><span id="val-monthlyWithdrawal" class="mono tabular">1.800 €</span></div>
+                <input id="in-monthlyWithdrawal" type="range" min="0" max="8000" step="100" value="1800" />
+              </div>
+              <div>
+                <div class="field-head"><label for="in-endAge">Planungshorizont (Alter)</label><span id="val-endAge" class="mono tabular">90 Jahre</span></div>
+                <input id="in-endAge" type="range" min="75" max="100" step="1" value="90" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Events -->
+          <div id="panel-events" class="tab-panel hidden" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:grid;grid-template-columns:2fr 1fr 1.2fr auto;gap:8px;">
+              <input id="ev-label" type="text" placeholder="z. B. Immobilien-EK" />
+              <input id="ev-age" type="number" min="18" max="95" value="40" class="mono" />
+              <input id="ev-amount" type="number" step="1000" value="-30000" class="mono" />
+              <button id="ev-add" type="button" class="btn btn-primary">+ Neu</button>
+            </div>
+            <div id="events-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column -->
+      <section style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card card-pad">
+          <h2 style="margin:0 0 10px;font-size:14px;">Quantitative Einordnung</h2>
+          <div id="insights-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <div class="card card-pad" style="flex:1;display:flex;flex-direction:column;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h2 style="margin:0;font-size:14px;">Verteilung bei Renteneintritt (CVaR 5 %)</h2>
+            <span class="muted" style="font-size:12px;">1.000 Pfade</span>
+          </div>
+          <div class="hist-wrap" style="flex:1;">
+            <canvas id="hist-chart"></canvas>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="footer">
+      Finanz-Kompass Quant · 100 % lokal im Browser (keine Datenerfassung) · Begleittool zum <a href="paper/research-paper.md">Working Paper</a> · Hinweis: Keine Anlage- oder Steuerberatung.
+    </footer>
+  </div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
