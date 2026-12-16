@@ -19,7 +19,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <!-- Sticky Frosted-Glass Apple Navbar -->
@@ -54,10 +54,16 @@
 
   <main class="container">
 
+    <div class="print-header">
+      <strong style="font-size:18px;">Finanz-Kompass · Persönlicher Monte-Carlo Finanzbericht</strong>
+      <div style="font-size:12px;color:#6e6e73;">Erstellt lokal im Browser · 1.000 Simulationen inkl. Inflation &amp; deutscher Abgeltungssteuer (§§ 18, 20 InvStG)</div>
+    </div>
+
     <!-- Study Presets -->
-    <div class="presets-bar" role="group" aria-label="Studien-Szenarien">
+      <div class="presets-bar" role="group" aria-label="Studien-Szenarien">
       <span class="presets-label">Szenarien</span>
       <button data-preset="baseline" class="pill active">100 % Aktien (Student-t)</button>
+      <button data-preset="bootstrap" class="pill">Historisch 1970–2024 (Bootstrap)</button>
       <button data-preset="markowitz8020" class="pill">80/20 Portfolio (ρ = −0,2)</button>
       <button data-preset="corr2022" class="pill">60/40 Korrelationsschock (ρ = +0,4)</button>
       <button data-preset="crash" class="pill">Sequence-Crash (−35 %)</button>
@@ -139,7 +145,9 @@
             <span id="snapshot-label">Vergleich merken</span>
           </button>
           <button id="btn-reseed" type="button" class="btn">Neu würfeln</button>
-          <button id="btn-export" type="button" class="btn btn-primary">CSV-Export</button>
+          <button id="btn-share" type="button" class="btn btn-subtle" title="Konfiguration als Link kopieren">🔗 Teilen</button>
+          <button id="btn-print" type="button" class="btn btn-subtle" title="Als druckfertigen PDF-Bericht speichern">🖨️ PDF</button>
+          <button id="btn-export" type="button" class="btn btn-primary">CSV</button>
         </div>
       </div>
 
@@ -149,12 +157,23 @@
         <span class="legend-item"><span class="swatch-box" style="background:var(--c1);opacity:0.14"></span>P10–P90</span>
         <span class="legend-item"><span class="swatch-dash" style="border-color:var(--c3)"></span>Einzahlungen</span>
         <span id="legend-snapshot" class="legend-item hidden"><span class="swatch-dash" style="border-color:var(--c4)"></span>Vergleich</span>
+        <span id="legend-crisis" class="legend-item hidden"><span class="swatch-line" style="background:var(--error)"></span>Historische Krise</span>
       </div>
 
       <div class="chart-wrap">
         <canvas id="fan-chart"></canvas>
         <div id="chart-tooltip" class="tooltip hidden"></div>
       </div>
+
+      <!-- Historical Crisis Time-Machine -->
+      <div class="crisis-bar" role="group" aria-label="Historische Zeitmaschine">
+        <span class="presets-label">⏳ Zeitmaschine (Krise bei Rente):</span>
+        <button data-crisis="stagflation1973" type="button" class="crisis-pill">1973 Ölkrise</button>
+        <button data-crisis="dotcom2000" type="button" class="crisis-pill">2000 Dotcom + 2008</button>
+        <button data-crisis="gfc2008" type="button" class="crisis-pill">2008 Finanzkrise</button>
+        <button data-crisis="inflation2022" type="button" class="crisis-pill">2022 Zins-Schock</button>
+      </div>
+      <div id="crisis-banner" class="crisis-banner hidden"></div>
     </section>
 
     <!-- Lower Two-Column Workspace -->
@@ -225,6 +244,26 @@
 
           <!-- Tab: Portfolio & Modell -->
           <div id="panel-portfolio" class="tab-panel hidden" style="display:flex;flex-direction:column;gap:16px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="muted" style="font-size:12px;font-weight:600;">Rendite-Modell</span>
+              <div class="segmented" role="group" aria-label="Stochastisches Renditemodell">
+                <button data-model="student_t" type="button" class="model-btn active">Student-t (Fat Tails)</button>
+                <button data-model="bootstrap" type="button" class="model-btn">Historisch (1970–2024)</button>
+                <button data-model="gbm" type="button" class="model-btn">Normal (GBM)</button>
+              </div>
+            </div>
+
+            <!-- Interactive Clickable Markowitz Frontier -->
+            <div class="frontier-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
+                <strong>📈 Interaktive Markowitz-Effizienzkurve (0 % → 100 % Aktien)</strong>
+                <span class="muted">Klicke auf einen Punkt zum Wechseln</span>
+              </div>
+              <div class="frontier-wrap">
+                <canvas id="frontier-chart"></canvas>
+              </div>
+            </div>
+
             <div class="form-grid cols-2">
               <div>
                 <div class="field-head"><label for="in-equityWeight">Aktien / Anleihen</label><span id="val-equityWeight" class="mono tabular">100 % / 0 %</span></div>
@@ -261,10 +300,6 @@
             </div>
 
             <div class="list-stack">
-              <label class="toggle-row">
-                <div><strong>Fat Tails (Student-t, ν = 5)</strong><span class="muted">Exzess-Kurtosis = 6 statt Normalverteilung für realistische Extremereignisse</span></div>
-                <span class="ios-switch"><input id="in-fatTails" type="checkbox" checked /><span class="ios-track"></span></span>
-              </label>
               <label class="toggle-row">
                 <div><strong>Sequence-Crash-Stresstest (−35 %)</strong><span class="muted">Deterministischer Aktiencrash 1 Jahr vor Renteneintritt</span></div>
                 <span class="ios-switch"><input id="in-crashShock" type="checkbox" /><span class="ios-track"></span></span>
@@ -318,16 +353,30 @@
           <div id="panel-retire" class="tab-panel hidden" style="display:flex;flex-direction:column;gap:14px;">
             <div class="form-grid cols-2">
               <div>
-                <div class="field-head"><label for="in-monthlyWithdrawal">Netto-Entnahme / Monat (real)</label><span id="val-monthlyWithdrawal" class="mono tabular">1.800 €</span></div>
+                <div class="field-head"><label for="in-monthlyWithdrawal">Depot-Entnahme / Monat (netto, real)</label><span id="val-monthlyWithdrawal" class="mono tabular">1.800 €</span></div>
                 <input id="in-monthlyWithdrawal" type="range" min="0" max="8000" step="100" value="1800" />
               </div>
               <div>
                 <div class="field-head"><label for="in-endAge">Planungshorizont (Alter)</label><span id="val-endAge" class="mono tabular">90 Jahre</span></div>
                 <input id="in-endAge" type="range" min="75" max="100" step="1" value="90" />
               </div>
+              <div>
+                <div class="field-head"><label for="in-statutoryPension">Erwartete gesetzl. Rente (€/Mon. netto)</label></div>
+                <input id="in-statutoryPension" type="number" min="0" max="5000" step="100" value="0" class="mono tabular" />
+              </div>
+              <div class="mini-box">
+                <div class="muted">Gesamtes Ruhestands-Netto (heute)</div>
+                <div id="val-totalPension" class="big tabular">1.800 €/Mon.</div>
+              </div>
             </div>
+
+            <label class="toggle-row">
+              <div><strong>🛡️ Dynamische Entnahme (Guardrails −15 %)</strong><span class="muted">Guyton-Klinger-Crashbremse: Liegt das Depot real ≥ 20 % unter Höchststand, reduzierst du die Entnahme vorübergehend um 15 % — erhöht die Survival Rate drastisch.</span></div>
+              <span class="ios-switch"><input id="in-guardrails" type="checkbox" /><span class="ios-track"></span></span>
+            </label>
+
             <div class="list-item muted">
-              Die gewünschte Netto-Entnahme steigt im Ruhestand automatisch mit der Inflationsrate, damit deine Kaufkraft konstant bleibt. Gesetzliche Rente wird separat betrachtet.
+              Die gewünschte Netto-Entnahme steigt im Ruhestand automatisch mit der Inflationsrate, damit deine Kaufkraft konstant bleibt.
             </div>
           </div>
 
@@ -398,7 +447,7 @@
     </a>
   </nav>
 
-  <script type="module" src="src/app.js?v=3"></script>
+  <script type="module" src="src/app.js?v=5"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(function(){});

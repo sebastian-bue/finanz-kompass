@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng, getTeilfreistellung, runSimulation, solveTargetSaving } from '../src/engine.js';
+import { createRng, getTeilfreistellung, runSimulation, runHistoricalReplay, computeFrontier, solveTargetSaving } from '../src/engine.js';
 
 test('§ 20 InvStG Teilfreistellung thresholds', () => {
   assert.equal(getTeilfreistellung(1.0), 0.30);
@@ -79,4 +79,29 @@ test('Real cumulative contributions are monotonic and do not decay in retirement
     assert.ok(res.contrib[i] >= res.contrib[i - 1] - 0.01, `Expected monotonic contrib at index ${i}`);
   }
   assert.equal(res.contrib[res.retireIdx], res.contrib[res.contrib.length - 1]);
+});
+
+test('Empirical 3-year Block-Bootstrap (1970–2024) produces realistic positive retirement wealth', () => {
+  const res = runSimulation({ numPaths: 300, returnModel: 'bootstrap', equityWeight: 100, seed: 42 });
+  assert.ok(res.p50[res.retireIdx] > 200000, `Expected bootstrap median > 200k, got ${res.p50[res.retireIdx]}`);
+  assert.ok(res.p90[res.retireIdx] > res.p50[res.retireIdx]);
+  assert.ok(res.p50[res.retireIdx] > res.p10[res.retireIdx]);
+});
+
+test('Dynamic Guardrails (-15% spending brake) strictly improve or match survival rate', () => {
+  const rigid = runSimulation({ numPaths: 400, guardrails: false, monthlyWithdrawal: 2000, seed: 42 });
+  const dynamic = runSimulation({ numPaths: 400, guardrails: true, monthlyWithdrawal: 2000, seed: 42 });
+  assert.ok(dynamic.survivalRate > rigid.survivalRate, `Expected guardrails (${dynamic.survivalRate}%) > rigid (${rigid.survivalRate}%)`);
+});
+
+test('Historical Crisis Replay and Markowitz Frontier return valid data', () => {
+  const replay = runHistoricalReplay({ startAge: 30, retireAge: 65, endAge: 90, equityWeight: 100 }, 2000, 'retire');
+  assert.equal(replay.values.length, 61);
+  assert.ok(replay.maxDD > 20, `Expected significant drawdown in 2000 crisis, got ${replay.maxDD}%`);
+
+  const frontier = computeFrontier({ startAge: 30, retireAge: 65, endAge: 90, seed: 42 });
+  assert.equal(frontier.length, 11);
+  assert.equal(frontier[0].equityWeight, 0);
+  assert.equal(frontier[10].equityWeight, 100);
+  assert.ok(frontier[10].medianRetire > frontier[0].medianRetire);
 });

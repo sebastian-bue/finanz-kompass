@@ -1,8 +1,25 @@
-import { DEFAULT_CONFIG, runSimulation, solveTargetSaving } from './engine.js';
+import { DEFAULT_CONFIG, runSimulation, runHistoricalReplay, computeFrontier, solveTargetSaving } from './engine.js';
+import { CRISIS_SCENARIOS } from './history.js';
 
 const STORAGE_KEY = 'finanz_kompass_quant_v1';
 
 function loadState() {
+  // Check URL share parameters first (?a=30&r=65&c=15000&s=500&w=1800&eq=100&m=student_t&g=1...)
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (q.has('s') || q.has('eq') || q.has('r')) {
+      const merged = { ...DEFAULT_CONFIG };
+      const num = (k, field) => { if (q.has(k) && !isNaN(Number(q.get(k)))) merged[field] = Number(q.get(k)); };
+      num('a', 'startAge'); num('r', 'retireAge'); num('e', 'endAge');
+      num('c', 'initialCapital'); num('s', 'monthlySaving'); num('w', 'monthlyWithdrawal');
+      num('eq', 'equityWeight'); num('ter', 'ter'); num('inf', 'inflation');
+      num('pen', 'statutoryPension');
+      if (q.has('m')) merged.returnModel = q.get('m');
+      if (q.has('g')) merged.guardrails = q.get('g') === '1';
+      merged.fatTails = merged.returnModel === 'student_t';
+      return merged;
+    }
+  } catch { /* ignore */ }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
@@ -46,6 +63,10 @@ let histHoverBin = -1;
 let histMeta = null;
 let solvedTarget = null; // { saving, achievedSurvival, reachable }
 let activePreset = 'baseline';
+let activeCrisisId = null;
+let activeCrisisReplay = null;
+let frontierPoints = null;
+let frontierHitPts = [];
 let showSamplePaths = true;
 let animProgress = 1;
 let animRafId = null;
@@ -106,10 +127,15 @@ function syncInputsFromState() {
     const el = document.getElementById('in-' + k);
     if (el) el.value = state[k];
   }
-  for (const k of ['fatTails','crashShock','taxEnabled','fifo','vorabpauschale']) {
+  for (const k of ['crashShock','taxEnabled','fifo','vorabpauschale','guardrails']) {
     const el = document.getElementById('in-' + k);
     if (el) el.checked = Boolean(state[k]);
   }
+  document.querySelectorAll('.model-btn').forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-model') === (state.returnModel || (state.fatTails ? 'student_t' : 'gbm')));
+  });
+  const penEl = document.getElementById('in-statutoryPension');
+  if (penEl) penEl.value = state.statutoryPension || 0;
   document.getElementById('pl-income').value = state.plIncome;
   document.getElementById('pl-fixed').value = state.plFixed;
   document.getElementById('pl-cash').value = state.plCash;
@@ -166,6 +192,7 @@ function drawFanChart(progress = 1) {
   let rawMax = 10000;
   for (let i = 0; i < n; i++) rawMax = Math.max(rawMax, p90[i], contrib[i]);
   if (snapshotResult) for (const v of snapshotResult.p50) rawMax = Math.max(rawMax, v);
+  if (activeCrisisReplay) for (const v of activeCrisisReplay.values) rawMax = Math.max(rawMax, v);
   const { maxVal } = niceAxisMax(rawMax * 1.04, 4);
 
   const xAt = (i) => pad.left + (i / Math.max(1, n - 1)) * plotW;
@@ -328,6 +355,20 @@ function drawFanChart(progress = 1) {
   if (frac > 0) ctx.lineTo(endX, medTipY);
   ctx.stroke();
 
+  // Historical Crisis Time-Machine Overlay Curve (vivid coral/red)
+  if (activeCrisisReplay) {
+    const cv = activeCrisisReplay.values;
+    ctx.save();
+    ctx.strokeStyle = colors.error;
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i <= fullIdx; i++) i === 0 ? ctx.moveTo(xAt(i), yAt(cv[i])) : ctx.lineTo(xAt(i), yAt(cv[i]));
+    if (frac > 0) ctx.lineTo(endX, yAt(interp(cv)));
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Glowing pulse ring at leading edge of Median during animation
   if (isAnimating && progress > 0.01) {
     ctx.beginPath();
@@ -436,6 +477,89 @@ function drawHistogram(scaleY = 1) {
   ctx.fillText('Med: ' + fmtEUR(lastResult.p50[lastResult.retireIdx]), pad.left + plotW / 2, pad.top + plotH + 7);
   ctx.textAlign = 'right'; ctx.fillStyle = colors.muted;
   ctx.fillText('P96: ' + fmtEUR(maxV), W - pad.right, pad.top + plotH + 7);
+}
+
+function drawFrontierChart() {
+  const canvas = document.getElementById('frontier-chart');
+  if (!canvas || !frontierPoints || !frontierPoints.length) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const W = rect.width, H = rect.height;
+  const pad = { top: 14, right: 20, bottom: 26, left: 58 };
+  const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
+  const colors = getColors();
+
+  const maxDD = Math.max(15, ...frontierPoints.map((p) => p.medianMDD)) * 1.12;
+  const minW = Math.min(...frontierPoints.map((p) => p.medianRetire)) * 0.92;
+  const maxW = Math.max(minW + 10000, ...frontierPoints.map((p) => p.medianRetire)) * 1.06;
+
+  const xAt = (dd) => pad.left + (dd / maxDD) * plotW;
+  const yAt = (w) => pad.top + plotH - ((w - minW) / (maxW - minW)) * plotH;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = '11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+
+  // Grid
+  ctx.strokeStyle = colors.border;
+  for (let t = 0; t <= 2; t++) {
+    const val = minW + ((maxW - minW) / 2) * t;
+    const y = yAt(val);
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
+    ctx.fillStyle = colors.muted;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fmtEUR(val), pad.left - 6, y);
+  }
+
+  ctx.fillStyle = colors.muted;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('Risiko: Median Max Drawdown (%) →', pad.left + plotW / 2, H - 15);
+
+  // Connecting Frontier Curve
+  ctx.strokeStyle = colors.c1;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  frontierPoints.forEach((p, i) => {
+    const x = xAt(p.medianMDD), y = yAt(p.medianRetire);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Interactive Points
+  frontierHitPts = [];
+  for (const p of frontierPoints) {
+    const x = xAt(p.medianMDD), y = yAt(p.medianRetire);
+    const isSel = Math.abs(p.equityWeight - state.equityWeight) < 5;
+    frontierHitPts.push({ x, y, eq: p.equityWeight });
+    if (isSel) {
+      ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2);
+      ctx.fillStyle = colors.c1; ctx.globalAlpha = 0.2; ctx.fill(); ctx.globalAlpha = 1;
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, isSel ? 5.5 : 3.8, 0, Math.PI * 2);
+    ctx.fillStyle = isSel ? colors.c1 : colors.card;
+    ctx.fill();
+    ctx.strokeStyle = colors.c1;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (p.equityWeight === 0 || p.equityWeight === 60 || p.equityWeight === 100 || isSel) {
+      ctx.fillStyle = isSel ? colors.c1 : colors.muted;
+      ctx.font = `${isSel ? '700' : '500'} 10.5px -apple-system, BlinkMacSystemFont, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(p.equityWeight + '%', x, y - 7);
+    }
+  }
 }
 
 function stopAnimation() {
@@ -574,18 +698,54 @@ function updateAll(keepSolved = false, animate = false) {
   document.getElementById('val-monthlySaving').textContent = fmtEURFull(state.monthlySaving);
   document.getElementById('val-savingGrowth').textContent = fmtPct(state.savingGrowth, 1);
   document.getElementById('val-monthlyWithdrawal').textContent = fmtEURFull(state.monthlyWithdrawal);
+  const totPen = (state.monthlyWithdrawal || 0) + (state.statutoryPension || 0);
+  const tpEl = document.getElementById('val-totalPension');
+  if (tpEl) tpEl.textContent = fmtEURFull(totPen) + '/Mon.';
 
   document.getElementById('btn-real').classList.toggle('active', state.realValues);
   document.getElementById('btn-nominal').classList.toggle('active', !state.realValues);
 
+  const modelLabel = state.returnModel === 'bootstrap'
+    ? 'Historischer Block-Bootstrap (1970–2024)'
+    : state.returnModel === 'gbm' ? 'Log-Normal (GBM)' : 'Student-t (ν = 5, Fat Tails)';
   document.getElementById('model-subtitle').textContent =
-    `${state.fatTails ? 'Student-t (ν = 5, Fat Tails)' : 'Log-Normal (GBM)'} · ${state.equityWeight}/${100 - state.equityWeight} Rebalancing (ρ = ${state.rho.toLocaleString('de-DE')}) · ${state.taxEnabled ? (state.fifo ? 'FIFO' : 'Ø-Kosten') + (state.vorabpauschale ? ' + Vorabpauschale' : '') : 'Brutto'}`;
+    `${modelLabel} · ${state.equityWeight}/${100 - state.equityWeight} Rebalancing${state.guardrails ? ' · Guardrails −15 %' : ''} · ${state.taxEnabled ? (state.fifo ? 'FIFO' : 'Ø-Kosten') + (state.vorabpauschale ? ' + Vorabpauschale' : '') : 'Brutto'}`;
 
   lastResult = runSimulation(state);
-  // Keep snapshot apples-to-apples across Real / Nominal toggles!
   snapshotResult = snapshotConfig
     ? runSimulation({ ...snapshotConfig, realValues: state.realValues })
     : null;
+
+  // Historical Crisis Time-Machine Replay
+  const crisisBanner = document.getElementById('crisis-banner');
+  const crisisLegend = document.getElementById('legend-crisis');
+  if (activeCrisisId && CRISIS_SCENARIOS[activeCrisisId]) {
+    const sc = CRISIS_SCENARIOS[activeCrisisId];
+    activeCrisisReplay = runHistoricalReplay(state, sc.startYear, 'retire');
+    crisisLegend.classList.remove('hidden');
+    crisisBanner.innerHTML = `
+      <span><strong>⏳ ${sc.label} (bei Renteneintritt):</strong> Depot bei Rente <strong>${fmtEUR(activeCrisisReplay.retireValue)}</strong> · Max DD −${fmtPct(activeCrisisReplay.maxDD, 1)} · <strong style="color:${activeCrisisReplay.survived ? 'var(--success)' : 'var(--error)'}">${activeCrisisReplay.survived ? '✓ Überlebt bis Alter ' + lastResult.endAge : '✕ Vor Alter ' + lastResult.endAge + ' aufgebraucht'}</strong></span>
+      <button id="btn-clear-crisis" type="button" class="btn btn-subtle" style="padding:3px 9px;">Ausblenden</button>`;
+    crisisBanner.classList.remove('hidden');
+    document.getElementById('btn-clear-crisis').addEventListener('click', () => {
+      activeCrisisId = null;
+      activeCrisisReplay = null;
+      document.querySelectorAll('.crisis-pill').forEach((p) => p.classList.remove('active'));
+      updateAll(true);
+    });
+  } else {
+    activeCrisisReplay = null;
+    crisisLegend.classList.add('hidden');
+    crisisBanner.classList.add('hidden');
+  }
+
+  // Recompute Markowitz Frontier only when Portfolio tab is visible (keeps slider drags ultra fast)
+  if (!document.getElementById('panel-portfolio').classList.contains('hidden')) {
+    frontierPoints = computeFrontier(state);
+    drawFrontierChart();
+  } else {
+    frontierPoints = null;
+  }
 
   const rIdx = lastResult.retireIdx;
   const med = lastResult.p50[rIdx];
@@ -681,13 +841,74 @@ function renderEvents() {
     updateAll();
   });
 });
-['fatTails','crashShock','taxEnabled','fifo','vorabpauschale'].forEach((k) => {
+['crashShock','taxEnabled','fifo','vorabpauschale','guardrails'].forEach((k) => {
   document.getElementById('in-' + k).addEventListener('change', (e) => {
     state[k] = e.target.checked;
     setActivePreset(null);
     updateAll();
   });
 });
+
+document.querySelectorAll('.model-btn').forEach((b) => b.addEventListener('click', () => {
+  const m = b.getAttribute('data-model');
+  state.returnModel = m;
+  state.fatTails = m === 'student_t';
+  document.querySelectorAll('.model-btn').forEach((x) => x.classList.toggle('active', x === b));
+  setActivePreset(null);
+  updateAll(false, true);
+}));
+
+document.getElementById('in-statutoryPension').addEventListener('input', (e) => {
+  state.statutoryPension = Math.max(0, parseFloat(e.target.value) || 0);
+  saveState();
+  const totPen = (state.monthlyWithdrawal || 0) + state.statutoryPension;
+  document.getElementById('val-totalPension').textContent = fmtEURFull(totPen) + '/Mon.';
+});
+
+document.querySelectorAll('.crisis-pill').forEach((b) => b.addEventListener('click', () => {
+  const cid = b.getAttribute('data-crisis');
+  activeCrisisId = activeCrisisId === cid ? null : cid;
+  document.querySelectorAll('.crisis-pill').forEach((p) => p.classList.toggle('active', p.getAttribute('data-crisis') === activeCrisisId));
+  updateAll(true, Boolean(activeCrisisId));
+}));
+
+// Clickable Markowitz Frontier selection
+document.getElementById('frontier-chart').addEventListener('click', (e) => {
+  if (!frontierHitPts.length) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  let best = null, bestD = 28;
+  for (const pt of frontierHitPts) {
+    const d = Math.hypot(mx - pt.x, my - pt.y);
+    if (d < bestD) { bestD = d; best = pt; }
+  }
+  if (best) {
+    state.equityWeight = best.eq;
+    document.getElementById('in-equityWeight').value = best.eq;
+    setActivePreset(null);
+    updateAll();
+  }
+});
+
+// Share URL & PDF Report
+document.getElementById('btn-share').addEventListener('click', async () => {
+  const q = new URLSearchParams({
+    a: state.startAge, r: state.retireAge, e: state.endAge,
+    c: Math.round(state.initialCapital), s: Math.round(state.monthlySaving),
+    w: Math.round(state.monthlyWithdrawal), eq: state.equityWeight,
+    ter: state.ter, inf: state.inflation, m: state.returnModel || 'student_t',
+    g: state.guardrails ? '1' : '0', pen: Math.round(state.statutoryPension || 0),
+  });
+  const url = `${window.location.origin}${window.location.pathname}?${q.toString()}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    const btn = document.getElementById('btn-share');
+    btn.textContent = '✓ Link kopiert';
+    setTimeout(() => { btn.textContent = '🔗 Teilen'; }, 2000);
+  } catch { /* ignore */ }
+});
+
+document.getElementById('btn-print').addEventListener('click', () => window.print());
 
 // Planner numeric inputs (persisted!)
 document.getElementById('pl-income').addEventListener('input', (e) => { state.plIncome = Math.max(0, parseFloat(e.target.value) || 0); saveState(); updatePlanner(); });
@@ -799,14 +1020,19 @@ document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click',
   const t = b.getAttribute('data-tab');
   document.querySelectorAll('.tab-btn').forEach((x) => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== 'panel-' + t));
+  if (t === 'portfolio') {
+    frontierPoints = computeFrontier(state);
+    drawFrontierChart();
+  }
 }));
 
 const presets = {
-  baseline:      { equityWeight: 100, rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: true, crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
-  markowitz8020: { equityWeight: 80,  rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: true, crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
-  corr2022:      { equityWeight: 60,  rho: 0.4,  muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: true, crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
-  crash:         { equityWeight: 100, rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: true, crashShock: true,  taxEnabled: true, fifo: true, vorabpauschale: true },
-  activefund:    { equityWeight: 100, rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 1.5, inflation: 2.2, fatTails: true, crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
+  baseline:      { returnModel: 'student_t', equityWeight: 100, rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: true,  crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
+  bootstrap:     { returnModel: 'bootstrap', equityWeight: 100, rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: false, crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
+  markowitz8020: { returnModel: 'student_t', equityWeight: 80,  rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: true,  crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
+  corr2022:      { returnModel: 'student_t', equityWeight: 60,  rho: 0.4,  muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: true,  crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
+  crash:         { returnModel: 'student_t', equityWeight: 100, rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 0.2, inflation: 2.2, fatTails: true,  crashShock: true,  taxEnabled: true, fifo: true, vorabpauschale: true },
+  activefund:    { returnModel: 'student_t', equityWeight: 100, rho: -0.2, muEquity: 7.5, sigmaEquity: 16, muBond: 3.2, sigmaBond: 6, ter: 1.5, inflation: 2.2, fatTails: true,  crashShock: false, taxEnabled: true, fifo: true, vorabpauschale: true },
 };
 document.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
   const key = b.getAttribute('data-preset');
@@ -842,13 +1068,17 @@ function handleFanPointer(clientX) {
       snapHtml = `<div class="tooltip-row tabular"><span style="color:var(--c4);font-weight:600;">Vergleich:</span><span class="mono">${fmtEUR(snapshotResult.p50[si])}</span></div>`;
     }
   }
+  let crisisHtml = '';
+  if (activeCrisisReplay && idx < activeCrisisReplay.values.length) {
+    crisisHtml = `<div class="tooltip-row tabular"><span style="color:var(--error);font-weight:600;">Krise (${activeCrisisReplay.crisisStartYear}):</span><span class="mono">${fmtEUR(activeCrisisReplay.values[idx])}</span></div>`;
+  }
   tooltip.innerHTML = `
     <div style="font-weight:700;margin-bottom:4px;">Alter ${age} · ${idx <= lastResult.retireIdx ? 'Ansparen' : 'Entnahme'}</div>
     <div class="tooltip-row tabular"><span class="muted">P90:</span><span class="mono">${fmtEUR(lastResult.p90[idx])}</span></div>
     <div class="tooltip-row tabular" style="font-weight:700;"><span style="color:var(--c1)">Median:</span><span class="mono">${fmtEUR(lastResult.p50[idx])}</span></div>
     <div class="tooltip-row tabular"><span class="muted">P10:</span><span class="mono">${fmtEUR(lastResult.p10[idx])}</span></div>
     <div class="tooltip-row tabular"><span style="color:var(--c3)">Eingezahlt:</span><span class="mono">${fmtEUR(lastResult.contrib[idx])}</span></div>
-    ${snapHtml}${evHtml}`;
+    ${snapHtml}${crisisHtml}${evHtml}`;
   tooltip.classList.remove('hidden');
   const tw = tooltip.offsetWidth || 225;
   const xp = padLeft + (idx / Math.max(1, lastResult.ages.length - 1)) * plotW;
@@ -883,7 +1113,7 @@ histCanvas.addEventListener('mousemove', (e) => {
 });
 histCanvas.addEventListener('mouseleave', () => { histHoverBin = -1; histTip.classList.add('hidden'); drawHistogram(); });
 
-window.addEventListener('resize', () => { drawFanChart(); drawHistogram(); });
+window.addEventListener('resize', () => { drawFanChart(); drawHistogram(); if (frontierPoints) drawFrontierChart(); });
 
 syncThemeIcon();
 syncInputsFromState();

@@ -764,3 +764,82 @@ input[type="text"]:focus {
   border-color: var(--primary) !important;
   color: var(--primary) !important;
 }
+
+/* Historical Crisis Strip & Banner */
+.crisis-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.crisis-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.crisis-pill:hover { border-color: var(--warning); color: var(--warning); }
+.crisis-pill.active {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+  color: var(--warning);
+  font-weight: 600;
+}
+.crisis-banner {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: var(--warning-soft);
+  font-size: 12.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Markowitz Frontier Interactive Box */
+.frontier-box {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.frontier-wrap {
+  position: relative;
+  width: 100%;
+  height: 155px;
+}
+.frontier-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Clean Apple-Style Print / 1-Page PDF Financial Report
+   ========================================================================== */
+@media print {
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  body { background: #ffffff !important; color: #1d1d1f !important; padding: 0 !important; }
+  .topbar, .mobile-tabbar, .presets-bar, .nav-controls, .crisis-bar, .tabs, .playground, .footer, #btn-copy, #btn-replay-simple, .nav-row {
+    display: none !important;
+  }
+  .container, .simple-wrap { max-width: 100% !important; padding: 0 !important; gap: 12px !important; }
+  .card { box-shadow: none !important; border: 1px solid #d2d2d7 !important; break-inside: avoid; }
+  .chart-wrap { height: 240px !important; }
+  .print-header { display: block !important; margin-bottom: 8px; border-bottom: 2px solid #0071e3; padding-bottom: 8px; }
+}
+.print-header { display: none; }
