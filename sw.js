@@ -1,13 +1,14 @@
-const CACHE_NAME = 'finanz-kompass-v5';
+const CACHE_NAME = 'finanz-kompass-v6';
 const ASSETS = [
   './',
   './index.html',
   './einfach.html',
   './paper.html',
-  './styles.css?v=5',
+  './styles.css?v=6',
   './src/history.js',
-  './src/engine.js',
-  './src/app.js?v=5',
+  './src/history.js?v=6',
+  './src/engine.js?v=6',
+  './src/app.js?v=6',
   './favicon.svg',
   './manifest.json',
   './icons/icon-192.png',

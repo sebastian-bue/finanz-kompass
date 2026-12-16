@@ -19,7 +19,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
   <style>
     .simple-wrap {
       max-width: 820px;
@@ -697,8 +697,8 @@
   </main>
 
   <script type="module">
-    import { DEFAULT_CONFIG, runSimulation, runHistoricalReplay } from './src/engine.js';
-    import { CRISIS_SCENARIOS } from './src/history.js';
+    import { DEFAULT_CONFIG, runSimulation, runHistoricalReplay } from './src/engine.js?v=6';
+    import { CRISIS_SCENARIOS } from './src/history.js?v=6';
 
     const state = {
       step: 1,
@@ -926,7 +926,7 @@
       const duration = 1200;
       const startTime = performance.now();
       function frame(now) {
-        const raw = Math.min(1, (now - startTime) / duration);
+        const raw = Math.max(0, Math.min(1, (now - startTime) / duration));
         const eased = 1 - Math.pow(1 - raw, 3);
         simpleAnimProgress = eased;
         document.getElementById('res-median').textContent = fmtEUR(medDisp * eased);
@@ -1329,7 +1329,11 @@
     window.addEventListener('resize', () => { if (state.step === 4) drawSimpleChart(); });
 
     syncAllInputs();
-    if (openedFromShare) goToStep(4);
+    if (openedFromShare) {
+      goToStep(4);
+      stopSimpleAnim();
+      computeAndRender(false);
+    }
   </script>
 
   <!-- Native iOS Bottom Tab Bar (Mobile < 640px) -->

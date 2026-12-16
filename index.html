@@ -19,7 +19,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- Sticky Frosted-Glass Apple Navbar -->
@@ -182,10 +182,10 @@
       <!-- Left: Parameter Controls -->
       <section class="card">
         <div class="tabs" role="tablist">
-          <button data-tab="planner" role="tab" class="tab-btn active">Mein Finanz-Plan</button>
-          <button data-tab="portfolio" role="tab" class="tab-btn">Portfolio &amp; Modell</button>
-          <button data-tab="saving" role="tab" class="tab-btn">Ansparphase</button>
-          <button data-tab="tax" role="tab" class="tab-btn">Steuern (InvStG)</button>
+          <button data-tab="planner" role="tab" class="tab-btn active">Finanz-Plan</button>
+          <button data-tab="portfolio" role="tab" class="tab-btn">Portfolio</button>
+          <button data-tab="saving" role="tab" class="tab-btn">Ansparen</button>
+          <button data-tab="tax" role="tab" class="tab-btn">Steuern</button>
           <button data-tab="retire" role="tab" class="tab-btn">Ruhestand</button>
           <button data-tab="events" role="tab" class="tab-btn">Events (<span id="events-badge">0</span>)</button>
         </div>
@@ -447,7 +447,7 @@
     </a>
   </nav>
 
-  <script type="module" src="src/app.js?v=5"></script>
+  <script type="module" src="src/app.js?v=6"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(function(){});

@@ -1,5 +1,5 @@
-import { DEFAULT_CONFIG, runSimulation, runHistoricalReplay, computeFrontier, solveTargetSaving } from './engine.js';
-import { CRISIS_SCENARIOS } from './history.js';
+import { DEFAULT_CONFIG, runSimulation, runHistoricalReplay, computeFrontier, solveTargetSaving } from './engine.js?v=6';
+import { CRISIS_SCENARIOS } from './history.js?v=6';
 
 const STORAGE_KEY = 'finanz_kompass_quant_v1';
 
@@ -587,7 +587,7 @@ function playSimulationAnimation() {
   const startTime = performance.now();
 
   function frame(now) {
-    const raw = Math.min(1, (now - startTime) / duration);
+    const raw = Math.max(0, Math.min(1, (now - startTime) / duration));
     const eased = 1 - Math.pow(1 - raw, 3);
     animProgress = eased;
     drawFanChart(eased);
