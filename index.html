@@ -122,7 +122,7 @@
         <div class="card-pad">
           <!-- Tab: Mein Finanz-Plan -->
           <div id="panel-planner" class="tab-panel" style="display:flex;flex-direction:column;gap:14px;">
-            <div class="form-grid cols-3">
+            <div class="form-grid cols-2">
               <div>
                 <div class="field-head"><label for="pl-income">Nettoeinkommen (€/Mon.)</label></div>
                 <input id="pl-income" type="number" min="0" step="100" value="2800" class="mono tabular" />
@@ -132,8 +132,12 @@
                 <input id="pl-fixed" type="number" min="0" step="50" value="1600" class="mono tabular" />
               </div>
               <div>
-                <div class="field-head"><label for="pl-cash">Aktueller Notgroschen (€)</label></div>
+                <div class="field-head"><label for="pl-cash">Notgroschen / Tagesgeld (€)</label></div>
                 <input id="pl-cash" type="number" min="0" step="500" value="5000" class="mono tabular" />
+              </div>
+              <div>
+                <div class="field-head"><label for="pl-invested">Bereits angespart / Depot (€)</label></div>
+                <input id="pl-invested" type="number" min="0" step="500" value="15000" class="mono tabular" />
               </div>
             </div>
 

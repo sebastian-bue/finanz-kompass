@@ -68,6 +68,8 @@ function syncInputsFromState() {
     const el = document.getElementById('in-' + k);
     if (el) el.checked = Boolean(state[k]);
   }
+  const invEl = document.getElementById('pl-invested');
+  if (invEl) invEl.value = state.initialCapital;
 }
 
 function drawFanChart() {
@@ -285,6 +287,8 @@ function updateAll() {
   document.getElementById('val-retireAge').textContent = state.retireAge + ' Jahre';
   document.getElementById('val-endAge').textContent = state.endAge + ' Jahre';
   document.getElementById('val-initialCapital').textContent = fmtEURFull(state.initialCapital);
+  const invEl = document.getElementById('pl-invested');
+  if (invEl && document.activeElement !== invEl) invEl.value = state.initialCapital;
   document.getElementById('val-monthlySaving').textContent = fmtEURFull(state.monthlySaving);
   document.getElementById('val-savingGrowth').textContent = fmtPct(state.savingGrowth, 1);
   document.getElementById('val-monthlyWithdrawal').textContent = fmtEURFull(state.monthlyWithdrawal);
@@ -370,6 +374,12 @@ function renderEvents() {
 });
 ['pl-income', 'pl-fixed', 'pl-cash'].forEach((id) => {
   document.getElementById(id).addEventListener('input', updatePlanner);
+});
+document.getElementById('pl-invested').addEventListener('input', (e) => {
+  const val = Math.max(0, parseFloat(e.target.value) || 0);
+  state.initialCapital = val;
+  document.getElementById('in-initialCapital').value = Math.min(500000, val);
+  updateAll();
 });
 
 document.getElementById('btn-real').addEventListener('click', () => { state.realValues = true; updateAll(); });
